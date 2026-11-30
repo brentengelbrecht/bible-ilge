@@ -1,0 +1,11 @@
+greek_interlinear_personal.json
+tbesg.txt
+bible-greek.command
+
+data/
+scripts/
+nt_alignment_toolkit/
+
+.idea/
+.DS_Store
+

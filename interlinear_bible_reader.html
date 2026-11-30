@@ -1,0 +1,892 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Greek New Testament Interlinear Reader</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Gentium+Plus:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  body { font-family: Inter, sans-serif; background:#f8fafc; }
+  .greek-text { font-family:'Gentium Plus',serif; }
+  .blue { color:#0284c7; }
+  .word-card { min-width:150px; }
+  button:disabled { opacity:.35; cursor:not-allowed; }
+  select,input { outline-color:#0284c7; }
+
+  .greek-word {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: top;
+    margin-right: 0.65rem;
+  }
+
+  .greek-translit {
+    font-family: Inter, sans-serif;
+    font-size: 0.65em;
+    line-height: 1.4;
+    font-weight: 500;
+    color: #0284c7;
+    font-style: italic;
+  }
+
+</style>
+</head>
+
+<body class="p-2 sm:p-6 max-w-7xl mx-auto text-slate-800">
+
+<header class="bg-white rounded-xl shadow-sm border border-slate-200 p-3 sm:p-4 mb-4">
+  <div class="flex flex-col md:flex-row items-center justify-between gap-4">
+    <div class="flex flex-wrap items-center gap-2">
+      <select id="bookSelect" class="bg-slate-50 border border-slate-300 rounded-lg p-2 text-sm"></select>
+      <label class="text-xs text-slate-500 font-semibold">CH:</label>
+      <select id="chapterSelect" class="bg-slate-50 border border-slate-300 rounded-lg p-2 text-sm"></select>
+      <label class="text-xs text-slate-500 font-semibold">VS:</label>
+      <select id="verseSelect" class="bg-slate-50 border border-slate-300 rounded-lg p-2 text-sm"></select>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <button id="prevBtn" class="blue p-2 hover:bg-sky-50 rounded-full" title="Previous verse">
+        <i class="fa-solid fa-chevron-left"></i>
+      </button>
+      <h1 id="reference" class="text-xl sm:text-2xl font-bold text-slate-900 whitespace-nowrap">Loading…</h1>
+      <button id="nextBtn" class="blue p-2 hover:bg-sky-50 rounded-full" title="Next verse">
+        <i class="fa-solid fa-chevron-right"></i>
+      </button>
+    </div>
+
+    <span id="status" class="text-xs px-3 py-1 rounded-full bg-sky-100 text-sky-800">
+      Loading local dataset…
+    </span>
+  </div>
+</header>
+
+<div class="bg-slate-100 py-2 px-4 rounded-r-full my-3 border-l-4 border-sky-600">
+  <h2 class="text-base sm:text-lg font-bold text-slate-900">New Testament Text Analysis</h2>
+</div>
+
+<main class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-6">
+
+  <div class="p-3 sm:p-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+    <div class="relative flex-1 min-w-[220px] max-w-xl">
+      <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+      <input id="searchInput" type="search"
+        placeholder="Search Greek, transliteration, gloss or Strong’s number…"
+        class="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg">
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <label for="glossSelect" class="text-xs text-slate-500 font-semibold">GLOSS:</label>
+      <select id="glossSelect" class="bg-white border border-slate-300 rounded-lg p-2 text-sm">
+        <option value="contextual" selected>Contextual word gloss</option>
+        <option value="opengnt">OpenGNT source gloss</option>
+      </select>
+
+      <div class="flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-1 text-xs">
+        <button id="fontDown" class="px-2 py-1 hover:bg-slate-100 rounded">A−</button>
+        <span id="fontDisplay" class="text-slate-500">100%</span>
+        <button id="fontUp" class="px-2 py-1 hover:bg-slate-100 rounded">A+</button>
+      </div>
+
+      <div class="inline-flex">
+        <button id="tableBtn" class="px-3 py-2 text-xs font-medium text-sky-700 bg-sky-50 border border-sky-200 rounded-l-lg">
+          <i class="fa-solid fa-table-cells mr-1"></i> Table
+        </button>
+        <button id="cardBtn" class="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-r-lg">
+          <i class="fa-solid fa-border-all mr-1"></i> Cards
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <section id="searchPanel" class="hidden p-4 border-b border-slate-200">
+    <div class="flex items-center justify-between gap-3 mb-3">
+      <h3 class="font-semibold text-slate-800">Search results</h3>
+      <span id="resultCount" class="text-xs text-slate-500"></span>
+    </div>
+    <div id="searchResults" class="space-y-2"></div>
+  </section>
+
+  <section class="p-4 sm:p-5">
+    <div class="mb-4">
+      <div class="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-2">Greek text</div>
+      <div id="greekVerse" class="greek-text text-2xl sm:text-3xl leading-relaxed text-slate-900"></div>
+    </div>
+
+    <section id="contextualReadingPanel" class="mb-5 rounded-xl border border-sky-100 bg-sky-50/70 p-4 hidden">
+      <div class="mb-2 text-xs font-semibold uppercase tracking-wide text-sky-800">Contextual English reading</div>
+      <p id="contextualReadingText" class="text-base leading-relaxed text-slate-800"></p>
+    </section>
+
+    <div class="border-t border-slate-100 pt-4">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-bold text-slate-900">Interlinear words</h3>
+        <span id="wordCount" class="text-xs text-slate-500"></span>
+      </div>
+
+      <div id="tableView" class="overflow-x-auto">
+        <table class="w-full text-sm" id="interlinearTable">
+          <thead>
+            <tr class="text-left text-xs uppercase tracking-wide text-slate-500 border-b border-slate-200">
+              <th class="py-3 pr-3">#</th>
+              <th class="py-3 pr-3">Strong’s</th>
+              <th class="py-3 pr-3">Greek</th>
+              <th class="py-3 pr-3">Transliteration</th>
+              <th class="py-3 pr-3">English gloss</th>
+              <th class="py-3">Morphology</th>
+              <th class="py-3">Alignment</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+
+      <div id="cardView" class="hidden flex flex-wrap gap-3"></div>
+      <div id="emptyMessage" class="hidden text-center text-slate-500 py-10">
+        No words were found for this verse in the dataset.
+      </div>
+    </div>
+  </section>
+</main>
+
+
+<div id="lexiconModal"
+     class="hidden fixed inset-0 z-50 bg-slate-900/50 p-3 sm:p-6 flex items-center justify-center"
+     role="dialog" aria-modal="true" aria-labelledby="lexiconTitle">
+  <div class="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+    <div class="p-4 bg-slate-50 border-b flex justify-between items-center">
+      <div>
+        <div class="text-xs uppercase tracking-wide text-sky-600 font-bold">Local Greek Lexicon · TBESG</div>
+        <h2 id="lexiconTitle" class="text-xl font-bold">Strong’s lookup</h2>
+      </div>
+      <button id="closeLexicon" class="text-slate-500 hover:text-slate-900 p-2" aria-label="Close">
+        <i class="fa-solid fa-xmark text-xl"></i>
+      </button>
+    </div>
+    <div id="lexiconContent" class="p-5 overflow-y-auto text-sm leading-relaxed space-y-3"></div>
+    <div class="p-3 bg-slate-50 border-t flex justify-between items-center">
+      <span class="text-xs text-slate-400">Source: STEPBible / Tyndale House · CC BY 4.0</span>
+      <button id="closeLexiconBottom" class="px-4 py-2 bg-sky-600 text-white rounded-lg text-sm">Close</button>
+    </div>
+  </div>
+</div>
+
+
+<div id="morphologyModal"
+     class="hidden fixed inset-0 z-50 bg-slate-900/50 p-3 sm:p-6 flex items-center justify-center"
+     role="dialog" aria-modal="true" aria-labelledby="morphologyTitle">
+  <div class="bg-white rounded-xl shadow-xl w-full max-w-xl max-h-[85vh] flex flex-col overflow-hidden">
+    <div class="p-4 bg-slate-50 border-b flex justify-between items-center">
+      <div>
+        <div class="text-xs uppercase tracking-wide text-sky-600 font-bold">Greek morphology · RMAC</div>
+        <h2 id="morphologyTitle" class="text-xl font-bold">Morphology definition</h2>
+      </div>
+      <button id="closeMorphology" class="text-slate-500 hover:text-slate-900 p-2" aria-label="Close morphology definition">
+        <i class="fa-solid fa-xmark text-xl"></i>
+      </button>
+    </div>
+    <div id="morphologyContent" class="p-5 overflow-y-auto text-sm leading-relaxed space-y-3"></div>
+    <div class="p-3 bg-slate-50 border-t flex justify-end">
+      <button id="closeMorphologyBottom" class="px-4 py-2 bg-sky-600 text-white rounded-lg text-sm">Close</button>
+    </div>
+  </div>
+</div>
+
+<footer class="text-center text-xs text-slate-400 pb-6">
+  OpenGNT interlinear · 41 reviewed OpenGNT–MACULA alignment records · OpenGNT glosses preferred
+</footer>
+
+<script>
+"use strict";
+
+let books = {};
+let morphologyReference = {};
+let alignmentDataset = null;
+let contextualGlosses = {};
+let contextualGlossData = {};
+let contextualReadingData = {};
+let contextualReadings = {};
+let alignmentByOpenGntToken = new Map();
+
+let dataset = [];
+let verseMap = new Map();
+let verseKeys = [];
+let currentKey = null;
+let currentWords = [];
+let viewMode = "table";
+let fontSize = 100;
+
+let lexiconMap = new Map();
+let lexiconLoaded = false;
+
+function normalizeStrong(value) {
+  const digits = String(value ?? "")
+    .toUpperCase()
+    .replace(/^G/, "")
+    .replace(/\D/g, "")
+    .replace(/^0+(?=\d)/, "");
+
+  return digits || null;
+}
+
+async function loadLexicon() {
+  try {
+    const response = await fetch("./tbesg.txt");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+    const text = await response.text();
+    const lines = text.split(/\r?\n/);
+
+    for (const line of lines) {
+      const columns = line.split("\t");
+
+      // TBESG fields:
+      // 0 eStrong, 1 dStrong, 2 uStrong, 3 Greek,
+      // 4 Transliteration, 5 Morph, 6 Gloss, 7 Meaning
+      if (columns.length < 8) continue;
+
+      const strong = normalizeStrong(columns[0]);
+      if (!strong) continue;
+
+      const entry = {
+        eStrong: columns[0].trim(),
+        dStrong: columns[1]?.trim() || "",
+        uStrong: columns[2]?.trim() || "",
+        greek: columns[3]?.trim() || "",
+        transliteration: columns[4]?.trim() || "",
+        morph: columns[5]?.trim() || "",
+        gloss: columns[6]?.trim() || "",
+        meaning: columns.slice(7).join("\t").trim()
+      };
+
+      if (!lexiconMap.has(strong)) {
+        lexiconMap.set(strong, []);
+      }
+
+      lexiconMap.get(strong).push(entry);
+    }
+
+    lexiconLoaded = true;
+    console.log(`Loaded ${lexiconMap.size} Strong's numbers locally.`);
+    return true;
+
+  } catch (error) {
+    console.error("Could not load TBESG lexicon:", error);
+    lexiconLoaded = false;
+    return false;
+  }
+}
+
+// Safely retain the lexicon's basic formatting.
+function safeLexiconHtml(raw) {
+  const parsed = new DOMParser().parseFromString(
+    `<div>${raw || ""}</div>`,
+    "text/html"
+  );
+
+  const allowed = new Set([
+    "B", "STRONG", "I", "EM", "BR", "P", "DIV",
+    "SPAN", "SUB", "SUP", "UL", "OL", "LI"
+  ]);
+
+  function clean(node) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      return escapeHtml(node.textContent);
+    }
+
+    if (node.nodeType !== Node.ELEMENT_NODE) return "";
+
+    const children = [...node.childNodes].map(clean).join("");
+
+    if (node.tagName === "BR") return "<br>";
+    if (!allowed.has(node.tagName)) return children;
+
+    const tag = node.tagName.toLowerCase();
+    return `<${tag}>${children}</${tag}>`;
+  }
+
+  return [...parsed.body.firstChild.childNodes].map(clean).join("");
+}
+
+function showStrongLookup(strongValue) {
+  const strong = normalizeStrong(strongValue);
+  const entries = strong ? lexiconMap.get(strong) : null;
+
+  const modal = document.getElementById("lexiconModal");
+  const content = document.getElementById("lexiconContent");
+
+  document.getElementById("lexiconTitle").textContent =
+    strong ? `Strong’s G${strong}` : "Strong’s lookup";
+
+  if (!lexiconLoaded) {
+    content.innerHTML =
+      '<p class="text-amber-700">The local lexicon has not loaded. Check that tbesg.txt is in the reader folder.</p>';
+  } else if (!entries || !entries.length) {
+    content.innerHTML =
+      `<p>No TBESG entry was found for G${escapeHtml(strong || "")}.</p>`;
+  } else {
+    content.innerHTML = entries.map((entry, index) => `
+      <article class="border border-slate-200 rounded-lg p-4">
+        ${entries.length > 1
+          ? `<div class="text-xs text-slate-400 mb-2">Entry ${index + 1} of ${entries.length}</div>`
+          : ""}
+        <div class="greek-text text-2xl font-bold text-slate-900">
+          ${escapeHtml(entry.greek)}
+        </div>
+        <div class="italic text-slate-500 mt-1">
+          ${escapeHtml(entry.transliteration)}
+        </div>
+        <div class="flex flex-wrap gap-2 my-3">
+          <span class="bg-sky-50 text-sky-800 rounded px-2 py-1 text-xs">
+            ${escapeHtml(entry.gloss)}
+          </span>
+          ${entry.morph
+            ? `<span class="bg-slate-100 text-slate-600 rounded px-2 py-1 text-xs">${escapeHtml(entry.morph)}</span>`
+            : ""}
+        </div>
+        <div class="border-t border-slate-100 pt-3 text-slate-700">
+          ${safeLexiconHtml(entry.meaning)}
+        </div>
+        <div class="text-xs text-slate-400 mt-3">
+          eStrong: ${escapeHtml(entry.eStrong)}
+          ${entry.dStrong ? ` · dStrong: ${escapeHtml(entry.dStrong)}` : ""}
+          ${entry.uStrong ? ` · uStrong: ${escapeHtml(entry.uStrong)}` : ""}
+        </div>
+      </article>
+    `).join("");
+  }
+
+  modal.classList.remove("hidden");
+}
+
+function closeStrongLookup() {
+  document.getElementById("lexiconModal").classList.add("hidden");
+}
+
+const $ = id => document.getElementById(id);
+
+function keyOf(v) {
+  return `${v.book}:${v.chapter}:${v.verse}`;
+}
+
+function bookName(number) {
+  return books[String(number)] || `Book ${number}`;
+}
+
+function decodeMorphology(codeValue) {
+  const code = String(codeValue || "").trim().toUpperCase();
+  if (!code) return { code: "", items: [], note: "No morphology code is available for this word." };
+  const ref = morphologyReference;
+  const items = [];
+  const add = (label, value) => { if (value) items.push({label, value}); };
+  const parts = code.split("-");
+  const head = parts[0] || "";
+  const pos = head[0];
+  const posMap = ref.partsOfSpeech || {};
+  const caseMap = ref.cases || {};
+  const numberMap = ref.numbers || {};
+  const genderMap = ref.genders || {};
+  const tenseMap = ref.tenses || {};
+  const voiceMap = ref.voices || {};
+  const moodMap = ref.moods || {};
+  const personMap = ref.persons || {};
+
+  if (posMap[pos]) {
+    add("Part of speech", posMap[pos]);
+    const features = head.slice(1);
+    if (features.length >= 3 && caseMap[features[0]]) {
+      add("Case", caseMap[features[0]]);
+      add("Number", numberMap[features[1]]);
+      add("Gender", genderMap[features[2]]);
+    }
+    if (features.includes("U")) add("Form", "Indeclinable");
+  } else {
+    const simple = ref.otherPartsOfSpeech || {};
+    add("Part of speech", simple[code] || (code.startsWith("PRT") ? "Particle" : ""));
+  }
+
+  if (pos === "V" && parts.length >= 2) {
+    let verb = parts[1] || "";
+    let tenseCode = verb[0] || "";
+    if (verb.startsWith("2")) {
+      add("Tense form", "Second " + (tenseMap[verb[1]] || "form"));
+      tenseCode = verb[1] || "";
+      verb = verb.slice(1);
+    } else add("Tense", tenseMap[tenseCode]);
+    add("Voice", voiceMap[verb[1]]);
+    add("Mood", moodMap[verb[2]]);
+    const ending = parts[2] || "";
+    if (ending.length >= 2 && personMap[ending[0]]) {
+      add("Person", personMap[ending[0]]);
+      add("Number", numberMap[ending[1]]);
+    } else if (verb[2] === "P" && ending.length >= 3) {
+      add("Case", caseMap[ending[0]]);
+      add("Number", numberMap[ending[1]]);
+      add("Gender", genderMap[ending[2]]);
+    }
+  }
+  const extras = parts.slice(pos === "V" ? 3 : 1).filter(Boolean);
+  const extraMap = ref.additionalMarkers || {};
+  extras.forEach(extra => add("Additional marker", extraMap[extra] || `Source marker “${extra}”`));
+  if (!items.length) add("Code", "This code is not covered by the morphology reference data.");
+  return { code, items, note: ref.generalNote || "Grammatical labels describe the form; they do not by themselves determine the word’s meaning in context." };
+}
+
+function showMorphology(code) {
+  const parsed = decodeMorphology(code);
+  $("morphologyTitle").textContent = parsed.code || "Morphology definition";
+  const content = $("morphologyContent");
+  content.innerHTML = parsed.items.length ? `
+    <div class="font-mono text-lg font-bold text-sky-700 mb-3">${escapeHtml(parsed.code)}</div>
+    <dl class="space-y-3">${parsed.items.map(item => `
+      <div class="border-b border-slate-100 pb-2">
+        <dt class="text-xs uppercase tracking-wide text-slate-500 font-semibold">${escapeHtml(item.label)}</dt>
+        <dd class="mt-1 text-slate-800">${escapeHtml(item.value)}</dd>
+      </div>`).join("")}</dl>
+    <p class="text-xs text-slate-500 pt-2">${escapeHtml(parsed.note)}</p>` : `<p>${escapeHtml(parsed.note)}</p>`;
+  $("morphologyModal").classList.remove("hidden");
+}
+
+function closeMorphology() { $("morphologyModal").classList.add("hidden"); }
+
+function alignmentKey(book, chapter, verse, position) {
+  return `${book}:${chapter}:${verse}:${position}`;
+}
+
+function indexAlignmentRecords(data) {
+  alignmentByOpenGntToken.clear();
+  for (const record of (data?.alignment_records || [])) {
+    const id = String(record.opengnt?.token_id || "");
+    const parts = id.split("-").map(Number);
+    if (parts.length !== 4 || parts.some(n => !Number.isFinite(n))) continue;
+    const [book, chapter, verse, tokenPosition] = parts;
+    alignmentByOpenGntToken.set(
+      alignmentKey(book, chapter, verse, tokenPosition), record
+    );
+  }
+}
+
+function alignmentLabel(record) {
+  if (!record) return `<span class="text-slate-400">Not reviewed</span>`;
+  const status = record.alignment_status;
+  const cls = status === "resolved"
+    ? "bg-green-100 text-green-800"
+    : status === "probable"
+      ? "bg-amber-100 text-amber-800"
+      : "bg-rose-100 text-rose-800";
+  const adjudication = record.review?.adjudication_status || "not reviewed";
+  const rationale = record.review?.rationale || "";
+  return `<span class="inline-flex flex-col items-start gap-1">
+    <span class="rounded-full px-2 py-1 text-xs font-semibold ${cls}">${escapeHtml(status)}</span>
+    <span class="text-xs text-slate-500" title="${escapeHtml(rationale)}">${escapeHtml(adjudication.replaceAll("_", " "))}</span>
+  </span>`;
+}
+
+function glossOf(word) {
+  const choice = $("glossSelect").value;
+  const gloss = word.gloss || {};
+  if (choice === "contextual") {
+    const [book, chapter, verse] = currentKey.split(":").map(Number);
+    const key = `${book}:${chapter}:${verse}:${Number(word.order)}`;
+    return contextualGlosses[key]?.gloss || gloss.opengnt || gloss.tyndale || "";
+  }
+  return gloss[choice] || gloss.opengnt || gloss.tyndale || "";
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;",
+    '"':"&quot;", "'":"&#039;"
+  })[char]);
+}
+
+async function initialise() {
+  try {
+    const [datasetResponse, booksResponse, morphologyResponse, alignmentResponse, contextualGlossResponse, contextualReadingResponse] = await Promise.all([
+      fetch("./greek_interlinear_personal.json"),
+      fetch("./data/metadata/books.json"),
+      fetch("./data/reference/morphology.json"),
+      fetch("./data/alignment/nt_alignment_v1.json"),
+      fetch("./data/glosses/contextual_glosses_v1.json"),
+      fetch("./data/glosses/john_1_contextual_readings_v1.json")
+    ]);
+    if (!datasetResponse.ok) throw new Error(`Dataset HTTP ${datasetResponse.status}`);
+    if (!booksResponse.ok) throw new Error(`Books metadata HTTP ${booksResponse.status}`);
+    if (!morphologyResponse.ok) throw new Error(`Morphology reference HTTP ${morphologyResponse.status}`);
+    if (!alignmentResponse.ok) throw new Error(`Alignment dataset HTTP ${alignmentResponse.status}`);
+    if (!contextualGlossResponse.ok) throw new Error(`Contextual gloss dataset HTTP ${contextualGlossResponse.status}`);
+    if (!contextualReadingResponse.ok) throw new Error(`John 1 contextual readings HTTP ${contextualReadingResponse.status}`);
+
+    [dataset, books, morphologyReference, alignmentDataset, contextualGlossData, contextualReadingData] = await Promise.all([
+      datasetResponse.json(), booksResponse.json(), morphologyResponse.json(), alignmentResponse.json(),
+      contextualGlossResponse.json(), contextualReadingResponse.json()
+    ]);
+    contextualGlosses = contextualGlossData.entries || {};
+    contextualReadings = Object.fromEntries(
+      (contextualReadingData.verses || []).map(item => [
+        `${contextualReadingData.book}:${contextualReadingData.chapter}:${item.verse}`,
+        item.text
+      ])
+    );
+    await loadLexicon();
+    indexAlignmentRecords(alignmentDataset);
+
+    if (!Array.isArray(dataset) || !dataset.length) {
+      throw new Error("The JSON file contains no verse records.");
+    }
+
+    dataset.forEach(verse => {
+      verseMap.set(keyOf(verse), verse);
+    });
+
+    verseKeys = [...verseMap.keys()].sort((a, b) => {
+      const aa = a.split(":").map(Number);
+      const bb = b.split(":").map(Number);
+      return aa[0] - bb[0] || aa[1] - bb[1] || aa[2] - bb[2];
+    });
+
+    populateBooks();
+    $("status").textContent =
+      `${dataset.length.toLocaleString()} verses · ${alignmentByOpenGntToken.size} reviewed alignment links`;
+    $("status").className =
+      "text-xs px-3 py-1 rounded-full bg-green-100 text-green-800";
+
+    const first = verseMap.has("40:1:1") ? "40:1:1" : verseKeys[0];
+    goToKey(first);
+    attachEvents();
+
+  } catch (error) {
+    console.error(error);
+    $("status").textContent = "Could not load JSON";
+    $("status").className =
+      "text-xs px-3 py-1 rounded-full bg-red-100 text-red-800";
+    $("greekVerse").textContent =
+      "Unable to load the reader data or reference files. Check that greek_interlinear_personal.json, data/metadata/books.json and data/reference/morphology.json are in the expected locations, and serve the reader locally.";
+  }
+}
+
+function populateBooks() {
+  const availableBooks = [...new Set(dataset.map(v => Number(v.book)))]
+    .sort((a,b) => a-b);
+
+  $("bookSelect").innerHTML = availableBooks.map(number =>
+    `<option value="${number}">${escapeHtml(bookName(number))}</option>`
+  ).join("");
+}
+
+function populateChapters() {
+  const book = Number($("bookSelect").value);
+  const chapters = [...new Set(dataset
+    .filter(v => Number(v.book) === book)
+    .map(v => Number(v.chapter)))]
+    .sort((a,b) => a-b);
+
+  $("chapterSelect").innerHTML = chapters.map(ch =>
+    `<option value="${ch}">${ch}</option>`
+  ).join("");
+}
+
+function populateVerses() {
+  const book = Number($("bookSelect").value);
+  const chapter = Number($("chapterSelect").value);
+  const verses = [...new Set(dataset
+    .filter(v => Number(v.book) === book && Number(v.chapter) === chapter)
+    .map(v => Number(v.verse)))]
+    .sort((a,b) => a-b);
+
+  $("verseSelect").innerHTML = verses.map(v =>
+    `<option value="${v}">${v}</option>`
+  ).join("");
+}
+
+function goToKey(key) {
+  const verse = verseMap.get(key);
+  if (!verse) return;
+
+  currentKey = key;
+  $("bookSelect").value = verse.book;
+  populateChapters();
+  $("chapterSelect").value = verse.chapter;
+  populateVerses();
+  $("verseSelect").value = verse.verse;
+
+  renderVerse(verse);
+  updateNavigationButtons();
+
+  $("searchPanel").classList.add("hidden");
+  $("searchInput").value = "";
+}
+
+function renderVerse(verse) {
+  currentWords = [...(verse.words || [])].sort(
+    (a,b) => Number(a.order) - Number(b.order)
+  );
+
+  $("reference").textContent =
+    `${bookName(Number(verse.book))} ${verse.chapter}:${verse.verse}`;
+
+  $("wordCount").textContent =
+    `${currentWords.length} words`;
+
+  const contextualReading = contextualReadings[currentKey];
+  $("contextualReadingPanel").classList.toggle("hidden", !contextualReading);
+  $("contextualReadingText").textContent = contextualReading || "";
+
+  $("greekVerse").innerHTML = currentWords.map(word => `
+    <span class="greek-word">
+      <span>${escapeHtml(word.greek)}</span>
+      <span class="greek-translit">${escapeHtml(word.transliteration)}</span>
+    </span>
+  `).join("");
+
+  renderWords();
+}
+
+function renderWords() {
+  const gloss = word => glossOf(word);
+  const tableBody = $("tableBody");
+  const cards = $("cardView");
+
+  tableBody.innerHTML = "";
+  cards.innerHTML = "";
+
+  $("emptyMessage").classList.toggle("hidden", currentWords.length > 0);
+
+  currentWords.forEach(word => {
+    const order = Number(word.order) || "";
+    const greek = escapeHtml(word.greek);
+    const transliteration = escapeHtml(word.transliteration);
+    const strong = escapeHtml(word.strong);
+    const english = escapeHtml(gloss(word));
+
+    const alignmentRecord = alignmentByOpenGntToken.get(
+      alignmentKey(Number(currentKey.split(":")[0]), Number(currentKey.split(":")[1]), Number(currentKey.split(":")[2]), Number(word.order))
+    );
+    const tr = document.createElement("tr");
+    tr.className = "border-b border-slate-100 hover:bg-sky-50/50";
+    tr.innerHTML = `
+      <td class="py-3 pr-3 text-slate-400">${order}</td>
+      <td class="py-3 pr-3">
+      <button
+        class="strong-lookup text-sky-700 font-mono font-semibold hover:underline"
+        data-strong="${strong}"
+        type="button">
+        ${strong}
+      </button>
+      </td>
+      <td class="py-3 pr-3 greek-text text-xl font-bold text-slate-900">${greek}</td>      
+      <td class="py-3 pr-3 italic text-slate-600">${transliteration}</td>
+      <td class="py-3 pr-3 text-slate-800 font-medium">${english}</td>
+      <td class="py-3">
+        ${word.morph
+          ? `<button class="morph-lookup text-sky-700 font-mono text-xs font-semibold hover:underline" data-morph="${escapeHtml(word.morph)}" type="button">${escapeHtml(word.morph)}</button>`
+          : `<span class="text-slate-400">—</span>`}
+      </td>
+      <td class="py-3">${alignmentLabel(alignmentRecord)}</td>
+    `;
+    tableBody.appendChild(tr);
+
+    const card = document.createElement("div");
+    card.className =
+      "word-card flex-1 max-w-xs bg-white p-4 rounded-lg border border-slate-200 shadow-sm";
+    card.innerHTML = `
+      <div class="flex justify-between items-center mb-2">
+        <span class="text-xs text-slate-400">Word ${order}</span>
+        <button
+          class="strong-lookup text-sky-700 font-mono font-semibold hover:underline"
+          data-strong="${strong}">
+          ${strong}
+        </button>
+      </div>
+      <div class="greek-text text-2xl font-bold text-slate-900">${greek}</div>
+      <div class="text-xs italic blue mt-1 mb-3">${transliteration}</div>
+      <div class="border-t border-slate-100 pt-2 font-semibold text-sm">${english}</div>
+      <div class="mt-2 text-xs">
+        ${alignmentLabel(alignmentRecord)}
+      </div>
+      <div class="mt-2 text-xs">
+        ${word.morph
+          ? `<button class="morph-lookup text-sky-700 font-mono font-semibold hover:underline" data-morph="${escapeHtml(word.morph)}" type="button">${escapeHtml(word.morph)}</button>`
+          : `<span class="text-slate-400">No morphology</span>`}
+      </div>
+    `;
+    cards.appendChild(card);
+  });
+
+  $("tableView").classList.toggle("hidden", viewMode !== "table");
+  $("cardView").classList.toggle("hidden", viewMode !== "card");
+  $("tableBtn").className = viewMode === "table"
+    ? "px-3 py-2 text-xs font-medium text-sky-700 bg-sky-50 border border-sky-200 rounded-l-lg"
+    : "px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-l-lg";
+  $("cardBtn").className = viewMode === "card"
+    ? "px-3 py-2 text-xs font-medium text-sky-700 bg-sky-50 border border-sky-200 rounded-r-lg"
+    : "px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-r-lg";
+
+  $("interlinearTable").style.fontSize = `${fontSize}%`;
+  cards.style.fontSize = `${fontSize}%`;
+}
+
+function updateNavigationButtons() {
+  const index = verseKeys.indexOf(currentKey);
+  $("prevBtn").disabled = index <= 0;
+  $("nextBtn").disabled = index < 0 || index >= verseKeys.length - 1;
+}
+
+function navigate(delta) {
+  const index = verseKeys.indexOf(currentKey);
+  const next = verseKeys[index + delta];
+  if (next) goToKey(next);
+}
+
+function searchCorpus(query) {
+  const q = query.trim().toLocaleLowerCase();
+  if (!q) {
+    $("searchPanel").classList.add("hidden");
+    return;
+  }
+
+  const results = [];
+
+  for (const verse of dataset) {
+    for (const word of verse.words || []) {
+      const searchable = [
+        word.greek,
+        word.transliteration,
+        word.strong,
+        word.gloss?.opengnt,
+        word.gloss?.tyndale
+      ].join(" ").toLocaleLowerCase();
+
+      if (searchable.includes(q)) {
+        results.push({verse, word});
+      }
+    }
+  }
+
+  const panel = $("searchResults");
+  panel.innerHTML = "";
+
+  $("resultCount").textContent =
+    `${results.length.toLocaleString()} matching words` +
+    (results.length > 100 ? " · showing first 100" : "");
+
+  results.slice(0,100).forEach(({verse, word}) => {
+    const key = keyOf(verse);
+    const item = document.createElement("button");
+    item.className =
+      "w-full text-left p-3 rounded-lg border border-slate-200 hover:border-sky-300 hover:bg-sky-50 flex flex-wrap items-center gap-x-4 gap-y-1";
+
+    item.innerHTML = `
+      <span class="text-xs font-semibold blue min-w-28">
+        ${escapeHtml(bookName(Number(verse.book)))} ${verse.chapter}:${verse.verse}
+      </span>
+      <span class="greek-text text-lg font-bold">${escapeHtml(word.greek)}</span>
+      <span class="text-xs italic text-slate-500">${escapeHtml(word.transliteration)}</span>
+      <span class="text-sm">${escapeHtml(glossOf(word))}</span>
+      <button
+        type="button"
+        class="strong-lookup text-xs font-mono text-sky-700 hover:underline"
+        data-strong="${escapeHtml(word.strong)}">
+        ${escapeHtml(word.strong)}
+      </button>
+    `;
+
+    item.addEventListener("click", () => goToKey(key));
+    panel.appendChild(item);
+  });
+
+  if (!results.length) {
+    panel.innerHTML =
+      '<p class="text-sm text-slate-500 py-4">No matching words found.</p>';
+  }
+
+  $("searchPanel").classList.remove("hidden");
+}
+
+function attachEvents() {
+  $("bookSelect").addEventListener("change", () => {
+    populateChapters();
+    populateVerses();
+    goToKey(`${$("bookSelect").value}:${$("chapterSelect").value}:${$("verseSelect").value}`);
+  });
+
+  $("chapterSelect").addEventListener("change", () => {
+    populateVerses();
+    goToKey(`${$("bookSelect").value}:${$("chapterSelect").value}:${$("verseSelect").value}`);
+  });
+
+  $("verseSelect").addEventListener("change", () => {
+    goToKey(`${$("bookSelect").value}:${$("chapterSelect").value}:${$("verseSelect").value}`);
+  });
+
+  $("prevBtn").addEventListener("click", () => navigate(-1));
+  $("nextBtn").addEventListener("click", () => navigate(1));
+
+  $("tableBtn").addEventListener("click", () => {
+    viewMode = "table";
+    renderWords();
+  });
+
+  $("cardBtn").addEventListener("click", () => {
+    viewMode = "card";
+    renderWords();
+  });
+
+  $("glossSelect").addEventListener("change", renderWords);
+
+  $("searchInput").addEventListener("input", event => {
+    searchCorpus(event.target.value);
+  });
+
+  $("fontDown").addEventListener("click", () => {
+    fontSize = Math.max(80, fontSize - 10);
+    $("fontDisplay").textContent = `${fontSize}%`;
+    renderWords();
+  });
+
+  $("fontUp").addEventListener("click", () => {
+    fontSize = Math.min(150, fontSize + 10);
+    $("fontDisplay").textContent = `${fontSize}%`;
+    renderWords();
+  });
+
+  document.addEventListener("click", event => {
+    const morphButton = event.target.closest(".morph-lookup");
+    if (morphButton) {
+      showMorphology(morphButton.dataset.morph);
+      return;
+    }
+    const button = event.target.closest(".strong-lookup");
+    if (button) {
+      showStrongLookup(button.dataset.strong);
+    }
+  });
+
+  $("closeMorphology").addEventListener("click", closeMorphology);
+  $("closeMorphologyBottom").addEventListener("click", closeMorphology);
+  $("morphologyModal").addEventListener("click", event => {
+    if (event.target.id === "morphologyModal") closeMorphology();
+  });
+
+  $("closeLexicon").addEventListener("click", closeStrongLookup);
+  $("closeLexiconBottom").addEventListener("click", closeStrongLookup);
+
+  $("lexiconModal").addEventListener("click", event => {
+    if (event.target.id === "lexiconModal") {
+      closeStrongLookup();
+    }
+  });
+
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") { closeStrongLookup(); closeMorphology(); }
+  });
+}
+
+window.addEventListener("DOMContentLoaded", initialise);
+</script>
+</body>
+</html>
+
