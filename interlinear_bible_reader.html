@@ -16,6 +16,33 @@
   button:disabled { opacity:.35; cursor:not-allowed; }
   select,input { outline-color:#0284c7; }
 
+  /* Keep the document viewport stationary while a dialog is open.
+     The dialog's own content area remains independently scrollable. */
+  html.modal-open, body.modal-open {
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+  }
+  body.modal-open {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+  }
+  .modal-backdrop {
+    position: fixed !important;
+    inset: 0 !important;
+    overflow: hidden !important;
+    overscroll-behavior: contain;
+  }
+  .modal-scroll-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+  }
+
   .greek-word {
     display: inline-flex;
     flex-direction: column;
@@ -33,6 +60,11 @@
     font-style: italic;
   }
 
+  .user-gloss-input.has-override { background:#e0f2fe; color:#0c4a6e; font-weight:600; border-color:#7dd3fc; }
+  .user-gloss-input::placeholder { color:#94a3b8; font-style:italic; }
+  /* Equal-width columns across the container; scrolls sideways below the minimum width. */
+  #interlinearTable { table-layout: fixed; width: 100%; min-width: 44rem; }
+  #interlinearTable th, #interlinearTable td { overflow-wrap: anywhere; }
 </style>
 </head>
 
@@ -46,6 +78,7 @@
       <select id="chapterSelect" class="bg-slate-50 border border-slate-300 rounded-lg p-2 text-sm"></select>
       <label class="text-xs text-slate-500 font-semibold">VS:</label>
       <select id="verseSelect" class="bg-slate-50 border border-slate-300 rounded-lg p-2 text-sm"></select>
+      <button id="copyLinkBtn" type="button" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-600 hover:bg-sky-50 hover:text-sky-700" title="Copy link to this verse" aria-label="Copy link to this verse"><i class="fa-solid fa-link"></i></button>
     </div>
 
     <div class="flex items-center gap-3">
@@ -91,6 +124,12 @@
         <button id="fontUp" class="px-2 py-1 hover:bg-slate-100 rounded">A+</button>
       </div>
 
+      <div class="flex items-center gap-1">
+        <button id="exportUserGlosses" type="button" title="Saves your glosses and your notes" class="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50">Export my glosses</button>
+        <button id="importUserGlosses" type="button" class="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50">Import backup</button>
+        <input id="userGlossFile" type="file" accept="application/json,.json" class="hidden">
+      </div>
+
       <div class="inline-flex">
         <button id="tableBtn" class="px-3 py-2 text-xs font-medium text-sky-700 bg-sky-50 border border-sky-200 rounded-l-lg">
           <i class="fa-solid fa-table-cells mr-1"></i> Table
@@ -127,6 +166,11 @@
         <span id="wordCount" class="text-xs text-slate-500"></span>
       </div>
 
+      <p class="mb-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900"><strong>To set your own gloss:</strong> click a box in the <strong>My gloss</strong> column and type your preferred word. It saves when you press <strong>Enter</strong>, <strong>Tab</strong> or click away; <strong>Tab</strong> also moves to the next word. <strong>Esc</strong> cancels, and the <strong>×</strong> button (or clearing the box) removes your override. The faint grey text is the gloss currently underneath.</p>
+      <div id="glossToast" class="hidden fixed bottom-4 left-1/2 z-40 -translate-x-1/2 flex items-center gap-3 rounded-lg bg-slate-900 px-4 py-2 text-sm text-white shadow-lg" role="status" aria-live="polite">
+        <span id="glossToastText"></span>
+        <button id="glossToastUndo" type="button" class="font-semibold text-sky-300 hover:text-sky-100">Undo</button>
+      </div>
       <div id="tableView" class="overflow-x-auto">
         <table class="w-full text-sm" id="interlinearTable">
           <thead>
@@ -136,8 +180,8 @@
               <th class="py-3 pr-3">Greek</th>
               <th class="py-3 pr-3">Transliteration</th>
               <th class="py-3 pr-3">English gloss</th>
+              <th class="py-3 pr-3 bg-sky-50">My gloss</th>
               <th class="py-3">Morphology</th>
-              <th class="py-3">Alignment</th>
             </tr>
           </thead>
           <tbody id="tableBody"></tbody>
@@ -148,13 +192,24 @@
       <div id="emptyMessage" class="hidden text-center text-slate-500 py-10">
         No words were found for this verse in the dataset.
       </div>
+      <p id="userGlossStatus" class="mt-3 text-xs text-slate-500" role="status" aria-live="polite">User-entered glosses are stored separately in this browser and override the selected lower gloss only for the tokens you edit.</p>
     </div>
   </section>
 </main>
 
+<section id="notesSection" class="bg-white rounded-xl shadow-sm border border-slate-200 mb-6 p-4 sm:p-6">
+  <div class="mb-2 flex items-center justify-between gap-2">
+    <label for="userNotes" class="text-sm font-semibold text-slate-700">My notes <span id="notesVerse" class="font-normal text-sky-700"></span></label>
+    <span id="notesStatus" class="text-xs text-slate-400" role="status" aria-live="polite"></span>
+  </div>
+  <textarea id="userNotes" rows="6" spellcheck="true" class="w-full resize-y rounded-lg border border-slate-300 bg-white p-3 text-sm leading-relaxed focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200" placeholder="Write a note for this verse. It is saved with the verse and shows again whenever you open it. Verse links you paste here appear below as clickable references."></textarea>
+  <div id="notesLinks" class="hidden mt-3 flex flex-wrap items-center gap-2"></div>
+  <div id="notesIndex" class="hidden mt-3 flex flex-wrap items-center gap-2"></div>
+</section>
+
 
 <div id="lexiconModal"
-     class="hidden fixed inset-0 z-50 bg-slate-900/50 p-3 sm:p-6 flex items-center justify-center"
+     class="hidden fixed inset-0 z-50 bg-slate-900/50 p-3 sm:p-6 flex items-center justify-center overscroll-contain modal-backdrop"
      role="dialog" aria-modal="true" aria-labelledby="lexiconTitle">
   <div class="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
     <div class="p-4 bg-slate-50 border-b flex justify-between items-center">
@@ -166,9 +221,9 @@
         <i class="fa-solid fa-xmark text-xl"></i>
       </button>
     </div>
-    <div id="lexiconContent" class="p-5 overflow-y-auto text-sm leading-relaxed space-y-3"></div>
+    <div id="lexiconContent" class="p-5 overflow-y-auto overscroll-contain touch-pan-y text-sm leading-relaxed space-y-3 modal-scroll-content"></div>
     <div class="p-3 bg-slate-50 border-t flex justify-between items-center">
-      <span class="text-xs text-slate-400">Source: STEPBible / Tyndale House · CC BY 4.0</span>
+      <span class="text-xs text-slate-400">Source: <a href="https://www.stepbible.org/" class="underline decoration-slate-300 hover:text-sky-700" target="_blank" rel="noopener noreferrer">STEPBible</a> / <a href="https://www.tyndalehouse.com/" class="underline decoration-slate-300 hover:text-sky-700" target="_blank" rel="noopener noreferrer">Tyndale House</a> · <a href="https://creativecommons.org/licenses/by/4.0/" class="underline decoration-slate-300 hover:text-sky-700" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
       <button id="closeLexiconBottom" class="px-4 py-2 bg-sky-600 text-white rounded-lg text-sm">Close</button>
     </div>
   </div>
@@ -176,7 +231,7 @@
 
 
 <div id="morphologyModal"
-     class="hidden fixed inset-0 z-50 bg-slate-900/50 p-3 sm:p-6 flex items-center justify-center"
+     class="hidden fixed inset-0 z-50 bg-slate-900/50 p-3 sm:p-6 flex items-center justify-center overscroll-contain modal-backdrop"
      role="dialog" aria-modal="true" aria-labelledby="morphologyTitle">
   <div class="bg-white rounded-xl shadow-xl w-full max-w-xl max-h-[85vh] flex flex-col overflow-hidden">
     <div class="p-4 bg-slate-50 border-b flex justify-between items-center">
@@ -188,15 +243,30 @@
         <i class="fa-solid fa-xmark text-xl"></i>
       </button>
     </div>
-    <div id="morphologyContent" class="p-5 overflow-y-auto text-sm leading-relaxed space-y-3"></div>
+    <div id="morphologyContent" class="p-5 overflow-y-auto overscroll-contain touch-pan-y text-sm leading-relaxed space-y-3 modal-scroll-content"></div>
     <div class="p-3 bg-slate-50 border-t flex justify-end">
       <button id="closeMorphologyBottom" class="px-4 py-2 bg-sky-600 text-white rounded-lg text-sm">Close</button>
     </div>
   </div>
 </div>
 
-<footer class="text-center text-xs text-slate-400 pb-6">
-  OpenGNT interlinear · 41 reviewed OpenGNT–MACULA alignment records · OpenGNT glosses preferred
+<footer class="mx-auto max-w-3xl px-4 pb-8 text-center text-xs text-slate-500">
+  <p>OpenGNT interlinear · 41 reviewed OpenGNT–MACULA alignment records · OpenGNT glosses preferred</p>
+  <p class="mt-2">Greek text, morphology and glosses: <strong>Open Greek New Testament Project</strong> by Eliran Wong (<a href="https://biblebento.com/" class="underline decoration-slate-300 hover:text-sky-700" target="_blank" rel="noopener noreferrer">BibleBento.com</a>), source at <a href="https://github.com/eliranwong/OpenGNT/" class="underline decoration-slate-300 hover:text-sky-700" target="_blank" rel="noopener noreferrer">github.com/eliranwong/OpenGNT</a>, licensed <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" class="underline decoration-slate-300 hover:text-sky-700" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a> (non-commercial use only).</p>
+  <details class="mt-2 text-left">
+    <summary class="cursor-pointer text-center text-slate-500 hover:text-sky-700">Full credits and licensing</summary>
+    <div class="mt-2 space-y-3 rounded-lg border border-slate-200 bg-white p-4 leading-relaxed text-slate-600">
+      <p><strong>Open Greek New Testament Project</strong><br>
+        Developer: Eliran Wong [<a href="https://biblebento.com/" class="underline decoration-slate-300 hover:text-sky-700" target="_blank" rel="noopener noreferrer">BibleBento.com</a>; <a href="https://biblebento.com/contact/contactform.php" class="underline decoration-slate-300 hover:text-sky-700" target="_blank" rel="noopener noreferrer">Contact</a>]<br>
+        Source at <a href="https://github.com/eliranwong/OpenGNT/" class="underline decoration-slate-300 hover:text-sky-700" target="_blank" rel="noopener noreferrer">https://github.com/eliranwong/OpenGNT/</a><br>
+        Licensed under the <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" class="underline decoration-slate-300 hover:text-sky-700" target="_blank" rel="noopener noreferrer">Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License</a>. Permissions beyond the scope of this license may be available via the <a href="https://biblebento.com/contact/contactform.php" class="underline decoration-slate-300 hover:text-sky-700" target="_blank" rel="noopener noreferrer">OpenGNT contact form</a>.</p>
+      <p>The Greek text, morphology codes and English glosses in this reader come from OpenGNT (version 3.3). Changes: the data was compiled into a verse-grouped JSON file, and some token glosses were adapted for John 1 (contextual glosses). This reader is a personal, non-commercial project; material derived from OpenGNT is shared under the same license.</p>
+      <p><strong>Other credits (as requested by OpenGNT):</strong> TANTT data from Tyndale House, Cambridge (<a href="https://www.tyndalehouse.com/" class="underline decoration-slate-300 hover:text-sky-700" target="_blank" rel="noopener noreferrer">TyndaleHouse.com</a>) and STEP Bible (<a href="https://www.stepbible.org/" class="underline decoration-slate-300 hover:text-sky-700" target="_blank" rel="noopener noreferrer">STEPBible.org</a>).</p>
+      <p><strong>Lexicon:</strong> TBESG (Translators Brief lexicon of Extended Strongs for Greek), data created by <a href="https://www.stepbible.org/" class="underline decoration-slate-300 hover:text-sky-700" target="_blank" rel="noopener noreferrer">STEPBible.org</a> based on work at Tyndale House Cambridge, licensed <a href="https://creativecommons.org/licenses/by/4.0/" class="underline decoration-slate-300 hover:text-sky-700" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.</p>
+      <p><strong>Alignment records:</strong> comparison tokens from MACULA Greek by Clear Bible, Inc. (<a href="https://github.com/Clear-Bible/macula-greek" class="underline decoration-slate-300 hover:text-sky-700" target="_blank" rel="noopener noreferrer">github.com/Clear-Bible/macula-greek</a>), built on the SBL Greek New Testament by the Society of Biblical Literature and Logos Bible Software (<a href="https://sblgnt.com/" class="underline decoration-slate-300 hover:text-sky-700" target="_blank" rel="noopener noreferrer">sblgnt.com</a>); both licensed <a href="https://creativecommons.org/licenses/by/4.0/" class="underline decoration-slate-300 hover:text-sky-700" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.</p>
+      <p><strong>Morphology codes</strong> follow the RMAC system. <strong>Contextual English readings</strong> and <strong>your own glosses</strong> are original to this project and not part of OpenGNT.</p>
+    </div>
+  </details>
 </footer>
 
 <script>
@@ -207,9 +277,19 @@ let morphologyReference = {};
 let alignmentDataset = null;
 let contextualGlosses = {};
 let contextualGlossData = {};
-let contextualReadingData = {};
-let contextualReadings = {};
+let contextualReadings = {};      // only the currently selected book's readings, keyed "book:chapter:verse"
+let readingFileIndex = {};        // book number -> file name, from data/readings/index.json
+let readingsBook = null;          // book whose readings are loaded (or loading)
+let readingsLoadSeq = 0;
+let readingsError = "";             // message shown in the reading panel when a reading file cannot be loaded
+let readingIndexError = "";
 let alignmentByOpenGntToken = new Map();
+const USER_GLOSS_STORAGE_KEY = "bible-ilge.user-gloss-overrides.v1";
+const USER_GLOSS_SCHEMA = "bible-ilge-user-glosses-v1";
+let userGlossOverrides = {};
+let userNotesByVerse = {};   // "book:chapter:verse" -> note text
+let legacyNotes = "";         // single note text from the earlier version, moved to a verse on first load
+let pageScrollLock = null;
 
 let dataset = [];
 let verseMap = new Map();
@@ -234,7 +314,7 @@ function normalizeStrong(value) {
 
 async function loadLexicon() {
   try {
-    const response = await fetch("./tbesg.txt");
+    const response = await fetch("./data/lexicon/tbesg.txt");
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
     const text = await response.text();
@@ -323,7 +403,7 @@ function showStrongLookup(strongValue) {
 
   if (!lexiconLoaded) {
     content.innerHTML =
-      '<p class="text-amber-700">The local lexicon has not loaded. Check that tbesg.txt is in the reader folder.</p>';
+      '<p class="text-amber-700">The local lexicon has not loaded. Check that data/lexicon/tbesg.txt exists next to the reader.</p>';
   } else if (!entries || !entries.length) {
     content.innerHTML =
       `<p>No TBESG entry was found for G${escapeHtml(strong || "")}.</p>`;
@@ -360,10 +440,13 @@ function showStrongLookup(strongValue) {
   }
 
   modal.classList.remove("hidden");
+  lockPageScroll();
+  $("lexiconContent").scrollTop = 0;
 }
 
 function closeStrongLookup() {
   document.getElementById("lexiconModal").classList.add("hidden");
+  unlockPageScrollIfNoModalOpen();
 }
 
 const $ = id => document.getElementById(id);
@@ -376,63 +459,343 @@ function bookName(number) {
   return books[String(number)] || `Book ${number}`;
 }
 
+// Expands a morphology code into one row per marker: {marker, label, value, unknown}.
+// Letters are read by position, so the same letter can mean different things (N = Noun, Nominative, Neuter...).
 function decodeMorphology(codeValue) {
   const code = String(codeValue || "").trim().toUpperCase();
   if (!code) return { code: "", items: [], note: "No morphology code is available for this word." };
   const ref = morphologyReference;
+  const maps = {
+    pos: ref.partsOfSpeech || {}, other: ref.otherPartsOfSpeech || {}, extra: ref.additionalMarkers || {},
+    case: ref.cases || {}, number: ref.numbers || {}, gender: ref.genders || {}, tense: ref.tenses || {},
+    voice: ref.voices || {}, mood: ref.moods || {}, person: ref.persons || {}
+  };
   const items = [];
-  const add = (label, value) => { if (value) items.push({label, value}); };
-  const parts = code.split("-");
-  const head = parts[0] || "";
-  const pos = head[0];
-  const posMap = ref.partsOfSpeech || {};
-  const caseMap = ref.cases || {};
-  const numberMap = ref.numbers || {};
-  const genderMap = ref.genders || {};
-  const tenseMap = ref.tenses || {};
-  const voiceMap = ref.voices || {};
-  const moodMap = ref.moods || {};
-  const personMap = ref.persons || {};
+  const add = (marker, label, value) => items.push({ marker, label, value: value || "Not covered by the morphology reference data", unknown: !value });
+  const [head, ...rest] = code.split("-");
 
-  if (posMap[pos]) {
-    add("Part of speech", posMap[pos]);
-    const features = head.slice(1);
-    if (features.length >= 3 && caseMap[features[0]]) {
-      add("Case", caseMap[features[0]]);
-      add("Number", numberMap[features[1]]);
-      add("Gender", genderMap[features[2]]);
+  // Declension layouts: each letter is [label, map]; a layout is used only if the segment fits it exactly.
+  const C = ["Case", "case"], N = ["Number", "number"], G = ["Gender", "gender"], P = ["Person", "person"], PN = ["Possessor number", "number"];
+  const layouts = {
+    CNG: { re: /^[NGDAV][SP][MFN]$/, cols: [C, N, G] },
+    PCN: { re: /^[123][NGDAV][SP]$/, cols: [P, C, N] },
+    PCNG: { re: /^[123][NGDAV][SP][MFN]$/, cols: [P, C, N, G] },
+    PNCNG: { re: /^[123][SP][NGDAV][SP][MFN]$/, cols: [P, PN, C, N, G] }
+  };
+  const expand = (segment, layout) => layout.cols.forEach(([label, map], k) => add(segment[k], label, maps[map][segment[k]]));
+  const layoutFor = pos => pos === "P" ? [layouts.PCN, layouts.CNG] : pos === "F" ? [layouts.PCNG] : pos === "S" ? [layouts.PNCNG] : [layouts.CNG];
+
+  let extras = rest;
+  if (maps.pos[head]) {
+    add(head, "Part of speech", maps.pos[head]);
+    if (head === "V") {
+      const verb = rest[0] || "", ending = rest[1] || "";
+      extras = rest.slice(2);
+      let k = 0;
+      if (verb[0] === "2") {                      // second tense form, e.g. 2A = second aorist
+        const tense = maps.tense[verb[1]];
+        add(verb.slice(0, 2), "Tense", tense ? `Second ${tense.toLowerCase()}` : "");
+        k = 2;
+      } else if (verb) add(verb[0], "Tense", maps.tense[verb[0]]);
+      if (verb[k] && k === 0) k = 1;
+      if (verb[k]) add(verb[k], "Voice", maps.voice[verb[k]]);
+      if (verb[k + 1]) add(verb[k + 1], "Mood", maps.mood[verb[k + 1]]);
+      const mood = verb[k + 1];
+      if (mood === "P" && layouts.CNG.re.test(ending)) expand(ending, layouts.CNG);
+      else if (/^[123][SP]$/.test(ending)) { add(ending[0], "Person", maps.person[ending[0]]); add(ending[1], "Number", maps.number[ending[1]]); }
+      else if (ending) extras = rest.slice(1);
+    } else {
+      const layout = layoutFor(head).find(l => l.re.test(rest[0] || ""));
+      if (layout) { expand(rest[0], layout); extras = rest.slice(1); }
     }
-    if (features.includes("U")) add("Form", "Indeclinable");
+  } else if (maps.other[head]) {
+    add(head, "Part of speech", maps.other[head]);
   } else {
-    const simple = ref.otherPartsOfSpeech || {};
-    add("Part of speech", simple[code] || (code.startsWith("PRT") ? "Particle" : ""));
+    add(head, "Part of speech", "");
+  }
+  extras.filter(Boolean).forEach(extra => add(extra, "Additional marker", maps.extra[extra]));
+  return { code, items, note: ref.generalNote || "Grammatical labels describe the form; they do not by themselves determine the word’s meaning in context." };
+}
+
+function userTokenKey(word, verseKey = currentKey) {
+  return `${verseKey}:${Number(word.order)}`;
+}
+
+function loadUserGlossOverrides() {
+  try {
+    const raw = localStorage.getItem(USER_GLOSS_STORAGE_KEY);
+    if (!raw) { userGlossOverrides = {}; userNotesByVerse = {}; legacyNotes = ""; return; }
+    const parsed = JSON.parse(raw);
+    if (parsed?.schema !== USER_GLOSS_SCHEMA || !parsed.overrides || typeof parsed.overrides !== "object" || Array.isArray(parsed.overrides)) {
+      throw new Error("The saved user gloss data has an unsupported format.");
+    }
+    userGlossOverrides = parsed.overrides;
+    userNotesByVerse = cleanVerseNotes(parsed.verse_notes);
+    legacyNotes = typeof parsed.notes === "string" ? parsed.notes : "";
+  } catch (error) {
+    console.warn("Could not load saved user glosses:", error);
+    userGlossOverrides = {};
+    userNotesByVerse = {};
+    legacyNotes = "";
+    setUserGlossStatus("Saved glosses could not be read. You can import a valid backup.", true);
+  }
+}
+
+function writeUserStore() {
+  localStorage.setItem(USER_GLOSS_STORAGE_KEY, JSON.stringify({
+    schema: USER_GLOSS_SCHEMA,
+    updated_at: new Date().toISOString(),
+    overrides: userGlossOverrides,
+    verse_notes: userNotesByVerse
+  }));
+}
+
+function persistUserGlossOverrides() {
+  try {
+    writeUserStore();
+    setUserGlossStatus(`${Object.keys(userGlossOverrides).length} preferred word${Object.keys(userGlossOverrides).length === 1 ? "" : "s"} saved in this browser. Export a backup to move them to another device.`);
+    return true;
+  } catch (error) {
+    console.error("Could not save user glosses:", error);
+    setUserGlossStatus("Your browser could not save these changes. Export a backup if possible.", true);
+    return false;
+  }
+}
+
+function setUserGlossStatus(message, isError = false) {
+  const node = $("userGlossStatus");
+  if (!node) return;
+  node.textContent = message;
+  node.className = `mt-3 text-xs ${isError ? "text-rose-700" : "text-slate-500"}`;
+}
+
+function getUserGlossOverride(word, verseKey = currentKey) {
+  const entry = userGlossOverrides[userTokenKey(word, verseKey)];
+  if (!entry || typeof entry.gloss !== "string") return "";
+  // Avoid applying an override to a different token if a source dataset is updated.
+  if (entry.greek && entry.greek !== word.greek) return "";
+  if (entry.strong && entry.strong !== (word.strong || "")) return "";
+  return entry.gloss;
+}
+
+let lastGlossChange = null;
+let glossToastTimer = null;
+
+function showGlossToast(message) {
+  $("glossToastText").textContent = message;
+  $("glossToast").classList.remove("hidden");
+  clearTimeout(glossToastTimer);
+  glossToastTimer = setTimeout(hideGlossToast, 8000);
+}
+
+function hideGlossToast() {
+  clearTimeout(glossToastTimer);
+  $("glossToast").classList.add("hidden");
+}
+
+function undoLastGlossChange() {
+  if (!lastGlossChange) return;
+  const { key, previous } = lastGlossChange;
+  if (previous) userGlossOverrides[key] = previous; else delete userGlossOverrides[key];
+  lastGlossChange = null;
+  persistUserGlossOverrides();
+  refreshTokenDisplay(key);
+  hideGlossToast();
+}
+
+// Updates every on-screen copy of one token (table row and card) without re-rendering.
+function refreshTokenDisplay(tokenKey) {
+  const word = wordForTokenKey(tokenKey);
+  if (!word) return;
+  const verseKey = tokenKey.split(":").slice(0, 3).join(":");
+  const override = getUserGlossOverride(word, verseKey);
+  const lower = lowerGlossOf(word, verseKey);
+  document.querySelectorAll(`[data-token-key="${tokenKey}"]`).forEach(node => {
+    if (node.classList.contains("user-gloss-input")) {
+      node.value = override;
+      node.placeholder = lower || "Add your gloss";
+      node.classList.toggle("has-override", !!override);
+    } else if (node.classList.contains("shown-gloss")) {
+      node.textContent = override || lower;
+    } else if (node.classList.contains("gloss-edited") || node.classList.contains("user-gloss-reset")) {
+      node.classList.toggle("hidden", !override);
+    }
+  });
+}
+
+function saveUserGloss(word, value, verseKey = currentKey) {
+  const key = userTokenKey(word, verseKey);
+  let gloss = String(value ?? "").trim();
+  // Typing the gloss that is already showing underneath is not an override.
+  if (gloss === lowerGlossOf(word, verseKey)) gloss = "";
+  if (gloss !== getUserGlossOverride(word, verseKey)) {
+    const previous = userGlossOverrides[key];
+    if (!gloss) delete userGlossOverrides[key];
+    else userGlossOverrides[key] = {
+      gloss,
+      greek: word.greek || "",
+      strong: word.strong || "",
+      book: Number(verseKey.split(":")[0]),
+      chapter: Number(verseKey.split(":")[1]),
+      verse: Number(verseKey.split(":")[2]),
+      order: Number(word.order)
+    };
+    lastGlossChange = { key, previous: previous ? { ...previous } : undefined };
+    persistUserGlossOverrides();
+    showGlossToast(gloss ? `Saved your gloss “${gloss}”.` : `Removed your gloss for ${word.greek || "this word"}.`);
+  }
+  refreshTokenDisplay(key);
+}
+
+function exportUserGlossBackup() {
+  const backup = {
+    schema: USER_GLOSS_SCHEMA,
+    exported_at: new Date().toISOString(),
+    overrides: userGlossOverrides,
+    verse_notes: userNotesByVerse
+  };
+  const blob = new Blob([JSON.stringify(backup, null, 2)], {type: "application/json"});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "bible-ilge-user-glosses-backup.json";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  setUserGlossStatus(`Exported ${Object.keys(userGlossOverrides).length} preferred word${Object.keys(userGlossOverrides).length === 1 ? "" : "s"}.`);
+}
+
+async function importUserGlossBackup(file) {
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    if (parsed?.schema !== USER_GLOSS_SCHEMA || !parsed.overrides || typeof parsed.overrides !== "object" || Array.isArray(parsed.overrides)) {
+      throw new Error("This file is not a Bible-Ilge user gloss backup.");
+    }
+    const clean = {};
+    for (const [key, entry] of Object.entries(parsed.overrides)) {
+      if (!/^\d+:\d+:\d+:\d+$/.test(key) || !entry || typeof entry.gloss !== "string" || !entry.gloss.trim()) continue;
+      clean[key] = {
+        gloss: entry.gloss.trim(),
+        greek: typeof entry.greek === "string" ? entry.greek : "",
+        strong: typeof entry.strong === "string" ? entry.strong : "",
+        book: Number(entry.book), chapter: Number(entry.chapter),
+        verse: Number(entry.verse), order: Number(entry.order)
+      };
+    }
+    userGlossOverrides = clean;
+    let notesMessage = "";
+    if (parsed.verse_notes && typeof parsed.verse_notes === "object" && !Array.isArray(parsed.verse_notes)) {
+      userNotesByVerse = cleanVerseNotes(parsed.verse_notes);
+      renderNotesForCurrentVerse();
+      notesMessage = " Your notes were restored too.";
+    } else if (typeof parsed.notes === "string" && parsed.notes.trim()) {
+      legacyNotes = parsed.notes;
+      adoptLegacyNotes();
+      notesMessage = ` The single note in this older backup was added to ${referenceLabel(currentKey)}.`;
+    }
+    if (persistUserGlossOverrides()) {
+      setUserGlossStatus(`Imported ${Object.keys(clean).length} preferred word${Object.keys(clean).length === 1 ? "" : "s"}. Existing user glosses were replaced by this backup.${notesMessage}`);
+      renderWords();
+    }
+  } catch (error) {
+    console.error("Could not import user gloss backup:", error);
+    setUserGlossStatus(error.message || "The backup could not be imported.", true);
+  }
+}
+
+function lockPageScroll() {
+  if (!pageScrollLock) {
+    pageScrollLock = {
+      scrollY: window.scrollY,
+      bodyPosition: document.body.style.position,
+      bodyTop: document.body.style.top,
+      bodyLeft: document.body.style.left,
+      bodyRight: document.body.style.right,
+      bodyWidth: document.body.style.width,
+      bodyOverflow: document.body.style.overflow,
+      htmlOverflow: document.documentElement.style.overflow
+    };
   }
 
-  if (pos === "V" && parts.length >= 2) {
-    let verb = parts[1] || "";
-    let tenseCode = verb[0] || "";
-    if (verb.startsWith("2")) {
-      add("Tense form", "Second " + (tenseMap[verb[1]] || "form"));
-      tenseCode = verb[1] || "";
-      verb = verb.slice(1);
-    } else add("Tense", tenseMap[tenseCode]);
-    add("Voice", voiceMap[verb[1]]);
-    add("Mood", moodMap[verb[2]]);
-    const ending = parts[2] || "";
-    if (ending.length >= 2 && personMap[ending[0]]) {
-      add("Person", personMap[ending[0]]);
-      add("Number", numberMap[ending[1]]);
-    } else if (verb[2] === "P" && ending.length >= 3) {
-      add("Case", caseMap[ending[0]]);
-      add("Number", numberMap[ending[1]]);
-      add("Gender", genderMap[ending[2]]);
-    }
+  // Classes use !important so utility/framework styles cannot override the lock.
+  document.documentElement.classList.add("modal-open");
+  document.body.classList.add("modal-open");
+  document.documentElement.style.overflow = "hidden";
+  document.body.style.position = "fixed";
+  document.body.style.top = `-${pageScrollLock.scrollY}px`;
+  document.body.style.left = "0";
+  document.body.style.right = "0";
+  document.body.style.width = "100%";
+  document.body.style.overflow = "hidden";
+}
+
+function unlockPageScrollIfNoModalOpen() {
+  if (!pageScrollLock) return;
+  if (!["morphologyModal", "lexiconModal"].every(id => $(id).classList.contains("hidden"))) return;
+
+  const saved = pageScrollLock;
+  pageScrollLock = null;
+  document.documentElement.classList.remove("modal-open");
+  document.body.classList.remove("modal-open");
+  document.body.style.position = saved.bodyPosition;
+  document.body.style.top = saved.bodyTop;
+  document.body.style.left = saved.bodyLeft;
+  document.body.style.right = saved.bodyRight;
+  document.body.style.width = saved.bodyWidth;
+  document.body.style.overflow = saved.bodyOverflow;
+  document.documentElement.style.overflow = saved.htmlOverflow;
+  window.scrollTo(0, saved.scrollY);
+}
+
+// Stop scroll chaining from either dialog backdrop/header/footer to the page.
+// The content pane itself can scroll, but gestures at its limits cannot escape.
+function installModalScrollGuards() {
+  for (const modalId of ["morphologyModal", "lexiconModal"]) {
+    const modal = $(modalId);
+    let lastTouchY = null;
+
+    modal.addEventListener("touchstart", event => {
+      lastTouchY = event.touches?.[0]?.clientY ?? null;
+    }, {passive: true});
+
+    modal.addEventListener("touchmove", event => {
+      const touchY = event.touches?.[0]?.clientY;
+      const pane = event.target.closest?.(".modal-scroll-content");
+      if (!pane || touchY == null || lastTouchY == null) {
+        event.preventDefault();
+        lastTouchY = touchY ?? lastTouchY;
+        return;
+      }
+
+      const deltaY = touchY - lastTouchY;
+      const atTop = pane.scrollTop <= 0;
+      const atBottom = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 1;
+      if (pane.scrollHeight <= pane.clientHeight ||
+          (atTop && deltaY > 0) || (atBottom && deltaY < 0)) {
+        event.preventDefault();
+      }
+      lastTouchY = touchY;
+    }, {passive: false});
+
+    modal.addEventListener("touchend", () => { lastTouchY = null; }, {passive: true});
+    modal.addEventListener("touchcancel", () => { lastTouchY = null; }, {passive: true});
+
+    modal.addEventListener("wheel", event => {
+      const pane = event.target.closest?.(".modal-scroll-content");
+      if (!pane) {
+        event.preventDefault();
+        return;
+      }
+      const atTop = pane.scrollTop <= 0;
+      const atBottom = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 1;
+      if (pane.scrollHeight <= pane.clientHeight ||
+          (atTop && event.deltaY < 0) || (atBottom && event.deltaY > 0)) {
+        event.preventDefault();
+      }
+    }, {passive: false});
   }
-  const extras = parts.slice(pos === "V" ? 3 : 1).filter(Boolean);
-  const extraMap = ref.additionalMarkers || {};
-  extras.forEach(extra => add("Additional marker", extraMap[extra] || `Source marker “${extra}”`));
-  if (!items.length) add("Code", "This code is not covered by the morphology reference data.");
-  return { code, items, note: ref.generalNote || "Grammatical labels describe the form; they do not by themselves determine the word’s meaning in context." };
 }
 
 function showMorphology(code) {
@@ -440,17 +803,26 @@ function showMorphology(code) {
   $("morphologyTitle").textContent = parsed.code || "Morphology definition";
   const content = $("morphologyContent");
   content.innerHTML = parsed.items.length ? `
-    <div class="font-mono text-lg font-bold text-sky-700 mb-3">${escapeHtml(parsed.code)}</div>
-    <dl class="space-y-3">${parsed.items.map(item => `
-      <div class="border-b border-slate-100 pb-2">
-        <dt class="text-xs uppercase tracking-wide text-slate-500 font-semibold">${escapeHtml(item.label)}</dt>
-        <dd class="mt-1 text-slate-800">${escapeHtml(item.value)}</dd>
+    <div class="font-mono text-lg font-bold text-sky-700">${escapeHtml(parsed.code)}</div>
+    <p class="text-xs text-slate-500 mb-3">Each marker in the code is expanded below and read by its position. The same letter can mean different things in different positions (for example, N can be Noun, Nominative or Neuter).</p>
+    <dl class="space-y-2">${parsed.items.map(item => `
+      <div class="flex items-start gap-3 border-b border-slate-100 pb-2">
+        <dt class="shrink-0 min-w-[3rem] rounded bg-sky-50 px-2 py-1 text-center font-mono text-sm font-bold text-sky-800">${escapeHtml(item.marker)}</dt>
+        <dd class="min-w-0">
+          <div class="text-xs uppercase tracking-wide text-slate-500 font-semibold">${escapeHtml(item.label)}</div>
+          <div class="mt-0.5 ${item.unknown ? "text-slate-400 italic" : "text-slate-800"}">${escapeHtml(item.value)}</div>
+        </dd>
       </div>`).join("")}</dl>
     <p class="text-xs text-slate-500 pt-2">${escapeHtml(parsed.note)}</p>` : `<p>${escapeHtml(parsed.note)}</p>`;
   $("morphologyModal").classList.remove("hidden");
+  lockPageScroll();
+  $("morphologyContent").scrollTop = 0;
 }
 
-function closeMorphology() { $("morphologyModal").classList.add("hidden"); }
+function closeMorphology() {
+  $("morphologyModal").classList.add("hidden");
+  unlockPageScrollIfNoModalOpen();
+}
 
 function alignmentKey(book, chapter, verse, position) {
   return `${book}:${chapter}:${verse}:${position}`;
@@ -485,15 +857,19 @@ function alignmentLabel(record) {
   </span>`;
 }
 
-function glossOf(word) {
+function lowerGlossOf(word, verseKey = currentKey) {
   const choice = $("glossSelect").value;
-  const gloss = word.gloss || {};
+  const sourceGloss = word.gloss || {};
   if (choice === "contextual") {
-    const [book, chapter, verse] = currentKey.split(":").map(Number);
+    const [book, chapter, verse] = verseKey.split(":").map(Number);
     const key = `${book}:${chapter}:${verse}:${Number(word.order)}`;
-    return contextualGlosses[key]?.gloss || gloss.opengnt || gloss.tyndale || "";
+    return contextualGlosses[key]?.gloss || sourceGloss.opengnt || sourceGloss.tyndale || "";
   }
-  return gloss[choice] || gloss.opengnt || gloss.tyndale || "";
+  return sourceGloss[choice] || sourceGloss.opengnt || sourceGloss.tyndale || "";
+}
+
+function glossOf(word, verseKey = currentKey) {
+  return getUserGlossOverride(word, verseKey) || lowerGlossOf(word, verseKey);
 }
 
 function escapeHtml(value) {
@@ -504,33 +880,45 @@ function escapeHtml(value) {
 }
 
 async function initialise() {
+  installModalScrollGuards();
+  loadUserGlossOverrides();
   try {
-    const [datasetResponse, booksResponse, morphologyResponse, alignmentResponse, contextualGlossResponse, contextualReadingResponse] = await Promise.all([
+    const [datasetResponse, booksResponse, morphologyResponse, alignmentResponse, contextualGlossResponse] = await Promise.all([
       fetch("./greek_interlinear_personal.json"),
       fetch("./data/metadata/books.json"),
       fetch("./data/reference/morphology.json"),
       fetch("./data/alignment/nt_alignment_v1.json"),
-      fetch("./data/glosses/contextual_glosses_v1.json"),
-      fetch("./data/glosses/john_1_contextual_readings_v1.json")
+      fetch("./data/glosses/contextual_glosses_v1.json")
     ]);
     if (!datasetResponse.ok) throw new Error(`Dataset HTTP ${datasetResponse.status}`);
     if (!booksResponse.ok) throw new Error(`Books metadata HTTP ${booksResponse.status}`);
     if (!morphologyResponse.ok) throw new Error(`Morphology reference HTTP ${morphologyResponse.status}`);
     if (!alignmentResponse.ok) throw new Error(`Alignment dataset HTTP ${alignmentResponse.status}`);
     if (!contextualGlossResponse.ok) throw new Error(`Contextual gloss dataset HTTP ${contextualGlossResponse.status}`);
-    if (!contextualReadingResponse.ok) throw new Error(`John 1 contextual readings HTTP ${contextualReadingResponse.status}`);
 
-    [dataset, books, morphologyReference, alignmentDataset, contextualGlossData, contextualReadingData] = await Promise.all([
+    const [loadedDataset, loadedBooks, loadedMorphology, loadedAlignment, loadedContextualGlosses] = await Promise.all([
       datasetResponse.json(), booksResponse.json(), morphologyResponse.json(), alignmentResponse.json(),
-      contextualGlossResponse.json(), contextualReadingResponse.json()
+      contextualGlossResponse.json()
     ]);
+    dataset = loadedDataset;
+    books = loadedBooks;
+    morphologyReference = loadedMorphology;
+    alignmentDataset = loadedAlignment;
+    contextualGlossData = loadedContextualGlosses;
     contextualGlosses = contextualGlossData.entries || {};
-    contextualReadings = Object.fromEntries(
-      (contextualReadingData.verses || []).map(item => [
-        `${contextualReadingData.book}:${contextualReadingData.chapter}:${item.verse}`,
-        item.text
-      ])
-    );
+    // Reading files are per book and loaded on demand; the index only says which books have one.
+    try {
+      const indexResponse = await fetch("./data/readings/index.json");
+      if (!indexResponse.ok) throw new Error(`HTTP ${indexResponse.status}`);
+      readingFileIndex = (await indexResponse.json()).books || {};
+    } catch (error) {
+      console.warn("Contextual reading index could not be loaded:", error);
+      readingFileIndex = {};
+      readingIndexError = `Contextual readings are unavailable: data/readings/index.json could not be loaded (${error.message}). Check that the data/readings folder sits next to interlinear_bible_reader.html.`;
+    }
+    if (Object.keys(userGlossOverrides).length) {
+      setUserGlossStatus(`${Object.keys(userGlossOverrides).length} saved preferred word${Object.keys(userGlossOverrides).length === 1 ? "" : "s"} loaded from this browser.`);
+    }
     await loadLexicon();
     indexAlignmentRecords(alignmentDataset);
 
@@ -554,7 +942,8 @@ async function initialise() {
     $("status").className =
       "text-xs px-3 py-1 rounded-full bg-green-100 text-green-800";
 
-    const first = verseMap.has("40:1:1") ? "40:1:1" : verseKeys[0];
+    const linked = keyFromHash(location.hash);
+    const first = verseMap.has(linked) ? linked : (verseMap.has("40:1:1") ? "40:1:1" : verseKeys[0]);
     goToKey(first);
     attachEvents();
 
@@ -602,11 +991,47 @@ function populateVerses() {
   ).join("");
 }
 
+function updateReadingPanel() {
+  const text = contextualReadings[currentKey];
+  const panel = $("contextualReadingPanel");
+  const node = $("contextualReadingText");
+  panel.classList.toggle("hidden", !text && !readingsError);
+  node.textContent = text || readingsError;
+  node.classList.toggle("text-slate-500", !text && readingsError);
+}
+
+// Unloads the previous book's readings, then loads the selected book's file (if it has one).
+async function switchReadingsBook(book) {
+  const seq = ++readingsLoadSeq;
+  readingsBook = book;
+  contextualReadings = {};
+  readingsError = readingIndexError;
+  const file = readingFileIndex[book];
+  if (!file) { updateReadingPanel(); return; }
+  try {
+    const response = await fetch(`./data/readings/${file}`);
+    if (!response.ok) throw new Error(`Contextual readings HTTP ${response.status}`);
+    const data = await response.json();
+    if (seq !== readingsLoadSeq) return;           // the person already moved to another book
+    const loaded = {};
+    for (const [chapter, chapterData] of Object.entries(data.chapters || {})) {
+      for (const item of (chapterData.verses || [])) loaded[`${data.book}:${chapter}:${item.verse}`] = item.text;
+    }
+    contextualReadings = loaded;
+  } catch (error) {
+    if (seq !== readingsLoadSeq) return;
+    console.warn("Could not load contextual readings:", error);
+    readingsError = `Contextual readings for this book could not be loaded (data/readings/${file}: ${error.message}).`;
+  }
+  updateReadingPanel();
+}
+
 function goToKey(key) {
   const verse = verseMap.get(key);
   if (!verse) return;
 
   currentKey = key;
+  if (readingsBook !== Number(verse.book)) switchReadingsBook(Number(verse.book));
   $("bookSelect").value = verse.book;
   populateChapters();
   $("chapterSelect").value = verse.chapter;
@@ -618,6 +1043,8 @@ function goToKey(key) {
 
   $("searchPanel").classList.add("hidden");
   $("searchInput").value = "";
+  syncHash(key);
+  renderNotesForCurrentVerse();
 }
 
 function renderVerse(verse) {
@@ -631,9 +1058,7 @@ function renderVerse(verse) {
   $("wordCount").textContent =
     `${currentWords.length} words`;
 
-  const contextualReading = contextualReadings[currentKey];
-  $("contextualReadingPanel").classList.toggle("hidden", !contextualReading);
-  $("contextualReadingText").textContent = contextualReading || "";
+  updateReadingPanel();
 
   $("greekVerse").innerHTML = currentWords.map(word => `
     <span class="greek-word">
@@ -645,73 +1070,75 @@ function renderVerse(verse) {
   renderWords();
 }
 
+function userGlossEditor(word, verseKey = currentKey) {
+  const key = escapeHtml(userTokenKey(word, verseKey));
+  const override = getUserGlossOverride(word, verseKey);
+  const lower = lowerGlossOf(word, verseKey);
+  return `<div class="flex items-center">
+    <input type="text" class="user-gloss-input w-full min-w-0 rounded border border-slate-200 bg-white px-2 py-1 text-sm text-slate-900 hover:border-sky-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200 ${override ? "has-override" : ""}"
+      data-token-key="${key}" value="${escapeHtml(override)}" placeholder="${escapeHtml(lower || "Add your gloss")}"
+      aria-label="My gloss for ${escapeHtml(word.greek)}" autocomplete="off" spellcheck="false">
+    <button type="button" class="user-gloss-reset ${override ? "" : "hidden"} px-1 py-1 text-slate-400 hover:text-rose-600" data-token-key="${key}"
+      title="Remove my gloss" aria-label="Remove my gloss for ${escapeHtml(word.greek)}"><i class="fa-solid fa-xmark"></i></button>
+  </div>`;
+}
+
+function commitGlossInput(input) {
+  const tokenKey = input.dataset.tokenKey;
+  const word = wordForTokenKey(tokenKey);
+  if (word) saveUserGloss(word, input.value, tokenKey.split(":").slice(0, 3).join(":"));
+}
+
+function wordForTokenKey(tokenKey) {
+  const parts = tokenKey.split(":");
+  if (parts.length !== 4) return null;
+  const verse = verseMap.get(parts.slice(0, 3).join(":"));
+  return verse?.words?.find(word => Number(word.order) === Number(parts[3])) || null;
+}
+
 function renderWords() {
-  const gloss = word => glossOf(word);
   const tableBody = $("tableBody");
   const cards = $("cardView");
-
   tableBody.innerHTML = "";
   cards.innerHTML = "";
-
   $("emptyMessage").classList.toggle("hidden", currentWords.length > 0);
 
+  const [book, chapter, verse] = currentKey.split(":").map(Number);
   currentWords.forEach(word => {
     const order = Number(word.order) || "";
     const greek = escapeHtml(word.greek);
     const transliteration = escapeHtml(word.transliteration);
     const strong = escapeHtml(word.strong);
-    const english = escapeHtml(gloss(word));
-
-    const alignmentRecord = alignmentByOpenGntToken.get(
-      alignmentKey(Number(currentKey.split(":")[0]), Number(currentKey.split(":")[1]), Number(currentKey.split(":")[2]), Number(word.order))
-    );
+    const english = escapeHtml(glossOf(word));
+    const tokenKey = escapeHtml(userTokenKey(word, currentKey));
+    const hasOverride = !!getUserGlossOverride(word, currentKey);
+    const editedMarker = `<span class="gloss-edited ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-800 ${hasOverride ? "" : "hidden"}" data-token-key="${tokenKey}" title="You have overridden this gloss">edited</span>`;
     const tr = document.createElement("tr");
     tr.className = "border-b border-slate-100 hover:bg-sky-50/50";
     tr.innerHTML = `
       <td class="py-3 pr-3 text-slate-400">${order}</td>
-      <td class="py-3 pr-3">
-      <button
-        class="strong-lookup text-sky-700 font-mono font-semibold hover:underline"
-        data-strong="${strong}"
-        type="button">
-        ${strong}
-      </button>
-      </td>
-      <td class="py-3 pr-3 greek-text text-xl font-bold text-slate-900">${greek}</td>      
+      <td class="py-3 pr-3"><button class="strong-lookup text-sky-700 font-mono font-semibold hover:underline" data-strong="${strong}" type="button">${strong}</button></td>
+      <td class="py-3 pr-3 greek-text text-xl font-bold text-slate-900">${greek}</td>
       <td class="py-3 pr-3 italic text-slate-600">${transliteration}</td>
-      <td class="py-3 pr-3 text-slate-800 font-medium">${english}</td>
-      <td class="py-3">
-        ${word.morph
-          ? `<button class="morph-lookup text-sky-700 font-mono text-xs font-semibold hover:underline" data-morph="${escapeHtml(word.morph)}" type="button">${escapeHtml(word.morph)}</button>`
-          : `<span class="text-slate-400">—</span>`}
-      </td>
-      <td class="py-3">${alignmentLabel(alignmentRecord)}</td>
+      <td class="py-3 pr-3 text-slate-800 font-medium"><span class="displayed-gloss shown-gloss" data-token-key="${tokenKey}">${english}</span>${editedMarker}</td>
+      <td class="py-3 pr-3 align-top bg-sky-50/40"><div style="max-width:5.5rem">${userGlossEditor(word, currentKey)}</div></td>
+      <td class="py-3">${word.morph ? `<button class="morph-lookup text-sky-700 font-mono text-xs font-semibold hover:underline" data-morph="${escapeHtml(word.morph)}" type="button">${escapeHtml(word.morph)}</button>` : `<span class="text-slate-400">—</span>`}</td>
     `;
     tableBody.appendChild(tr);
 
     const card = document.createElement("div");
-    card.className =
-      "word-card flex-1 max-w-xs bg-white p-4 rounded-lg border border-slate-200 shadow-sm";
+    card.className = "word-card flex-1 max-w-xs bg-white p-4 rounded-lg border border-slate-200 shadow-sm";
     card.innerHTML = `
       <div class="flex justify-between items-center mb-2">
         <span class="text-xs text-slate-400">Word ${order}</span>
-        <button
-          class="strong-lookup text-sky-700 font-mono font-semibold hover:underline"
-          data-strong="${strong}">
-          ${strong}
-        </button>
+        <button class="strong-lookup text-sky-700 font-mono font-semibold hover:underline" data-strong="${strong}" type="button">${strong}</button>
       </div>
       <div class="greek-text text-2xl font-bold text-slate-900">${greek}</div>
       <div class="text-xs italic blue mt-1 mb-3">${transliteration}</div>
-      <div class="border-t border-slate-100 pt-2 font-semibold text-sm">${english}</div>
-      <div class="mt-2 text-xs">
-        ${alignmentLabel(alignmentRecord)}
-      </div>
-      <div class="mt-2 text-xs">
-        ${word.morph
-          ? `<button class="morph-lookup text-sky-700 font-mono font-semibold hover:underline" data-morph="${escapeHtml(word.morph)}" type="button">${escapeHtml(word.morph)}</button>`
-          : `<span class="text-slate-400">No morphology</span>`}
-      </div>
+      <div class="border-t border-slate-100 pt-2 font-semibold text-sm"><span class="shown-gloss" data-token-key="${tokenKey}">${english}</span>${editedMarker}</div>
+      <div class="mt-2 text-xs font-semibold text-sky-900">My gloss</div>
+      <div class="mt-1">${userGlossEditor(word, currentKey)}</div>
+      <div class="mt-3 text-xs">${word.morph ? `<button class="morph-lookup text-sky-700 font-mono font-semibold hover:underline" data-morph="${escapeHtml(word.morph)}" type="button">${escapeHtml(word.morph)}</button>` : `<span class="text-slate-400">No morphology</span>`}</div>
     `;
     cards.appendChild(card);
   });
@@ -722,9 +1149,8 @@ function renderWords() {
     ? "px-3 py-2 text-xs font-medium text-sky-700 bg-sky-50 border border-sky-200 rounded-l-lg"
     : "px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-l-lg";
   $("cardBtn").className = viewMode === "card"
-    ? "px-3 py-2 text-xs font-medium text-sky-700 bg-sky-50 border border-sky-200 rounded-r-lg"
+    ? "px-3 py-2 text-xs font-medium text-sky-700 bg-sky-50 border border-slate-200 rounded-r-lg"
     : "px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-r-lg";
-
   $("interlinearTable").style.fontSize = `${fontSize}%`;
   cards.style.fontSize = `${fontSize}%`;
 }
@@ -785,7 +1211,7 @@ function searchCorpus(query) {
       </span>
       <span class="greek-text text-lg font-bold">${escapeHtml(word.greek)}</span>
       <span class="text-xs italic text-slate-500">${escapeHtml(word.transliteration)}</span>
-      <span class="text-sm">${escapeHtml(glossOf(word))}</span>
+      <span class="text-sm">${escapeHtml(glossOf(word, key))}</span>
       <button
         type="button"
         class="strong-lookup text-xs font-mono text-sky-700 hover:underline"
@@ -806,7 +1232,184 @@ function searchCorpus(query) {
   $("searchPanel").classList.remove("hidden");
 }
 
+// ---- Reference links and notes ----
+const REF_HASH = /^#?(\d{1,2}):(\d{1,3}):(\d{1,3})$/;
+let notesTimer = null;
+let notesKey = null;   // verse whose note is currently in the text box
+
+function keyFromHash(hash) {
+  const m = REF_HASH.exec(hash || "");
+  return m ? `${Number(m[1])}:${Number(m[2])}:${Number(m[3])}` : null;
+}
+
+function syncHash(key) {
+  if (location.hash === `#${key}`) return;
+  try { history.replaceState(null, "", `#${key}`); } catch (error) { /* address bar stays as is */ }
+}
+
+function referenceLink(key) {
+  const url = new URL(location.href);
+  url.hash = key;
+  return url.href;
+}
+
+function referenceLabel(key) {
+  const verse = verseMap.get(key);
+  return verse ? `${bookName(Number(verse.book))} ${verse.chapter}:${verse.verse}` : key;
+}
+
+function compareVerseKeys(a, b) {
+  const x = a.split(":").map(Number), y = b.split(":").map(Number);
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+}
+
+async function copyReferenceLink() {
+  const link = referenceLink(currentKey);
+  try {
+    await navigator.clipboard.writeText(link);
+    return;
+  } catch (error) { /* fall through to the older copy method */ }
+  try {
+    const helper = document.createElement("textarea");
+    helper.value = link;
+    helper.setAttribute("readonly", "");
+    helper.style.cssText = "position:fixed;opacity:0;";
+    document.body.appendChild(helper);
+    helper.select();
+    const copied = document.execCommand("copy");
+    helper.remove();
+    if (copied) return;
+  } catch (error) { /* fall through to the prompt */ }
+  window.prompt("Copy this link:", link);
+}
+
+function cleanVerseNotes(value) {
+  const clean = {};
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    for (const [key, text] of Object.entries(value)) {
+      if (/^\d+:\d+:\d+$/.test(key) && typeof text === "string" && text.trim()) clean[key] = text;
+    }
+  }
+  return clean;
+}
+
+function findReferenceLinks(text) {
+  const found = [];
+  const pattern = /#(\d{1,2}):(\d{1,3}):(\d{1,3})(?!\d)/g;
+  let match;
+  while ((match = pattern.exec(text))) {
+    let start = match.index;
+    while (start > 0 && !/[\s<>"'()]/.test(text[start - 1])) start--;
+    const end = match.index + match[0].length;
+    found.push({ url: text.slice(start, end), key: `${Number(match[1])}:${Number(match[2])}:${Number(match[3])}`, start, end });
+  }
+  return found;
+}
+
+const NOTE_CHIP = "rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-medium text-sky-800 hover:bg-sky-100";
+
+function renderNoteLinks() {
+  const seen = new Set();
+  const links = findReferenceLinks(userNotesByVerse[notesKey] || "").filter(l => !seen.has(l.key) && seen.add(l.key));
+  const box = $("notesLinks");
+  box.classList.toggle("hidden", !links.length);
+  box.innerHTML = links.length
+    ? `<span class="text-xs font-semibold text-slate-500">Links in this note:</span>` + links.map(l => verseMap.has(l.key)
+        ? `<a href="${escapeHtml(l.url)}" data-key="${l.key}" class="${NOTE_CHIP}">${escapeHtml(referenceLabel(l.key))}</a>`
+        : `<span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-400" title="This reference is not in the dataset">${escapeHtml(l.key)} (not found)</span>`
+      ).join("")
+    : "";
+}
+
+function renderNotesIndex() {
+  const keys = Object.keys(userNotesByVerse).filter(k => k !== notesKey && verseMap.has(k)).sort(compareVerseKeys);
+  const box = $("notesIndex");
+  box.classList.toggle("hidden", !keys.length);
+  box.innerHTML = keys.length
+    ? `<span class="text-xs font-semibold text-slate-500">Other verses with notes:</span>` +
+      keys.map(k => `<a href="${escapeHtml(referenceLink(k))}" data-key="${k}" class="${NOTE_CHIP}">${escapeHtml(referenceLabel(k))}</a>`).join("")
+    : "";
+}
+
+function renderNotesForCurrentVerse() {
+  notesKey = currentKey;
+  $("userNotes").value = userNotesByVerse[notesKey] || "";
+  $("notesVerse").textContent = `· ${referenceLabel(notesKey)}`;
+  setNotesStatus("");
+  renderNoteLinks();
+  renderNotesIndex();
+}
+
+// Moves a single note from the earlier (not verse-keyed) version onto the verse in view.
+function adoptLegacyNotes() {
+  const text = legacyNotes.trim();
+  legacyNotes = "";
+  if (!text) return;
+  const existing = userNotesByVerse[currentKey];
+  userNotesByVerse[currentKey] = existing ? `${existing}\n\n${text}` : text;
+  try { writeUserStore(); } catch (error) { console.error("Could not save migrated notes:", error); }
+  renderNotesForCurrentVerse();
+  setNotesStatus(`Your earlier note was moved to ${referenceLabel(currentKey)}.`);
+}
+
+function setNotesStatus(message, isError = false) {
+  const node = $("notesStatus");
+  node.textContent = message;
+  node.className = `text-xs ${isError ? "text-rose-600" : "text-slate-400"}`;
+}
+
+function saveNotes() {
+  clearTimeout(notesTimer);
+  notesTimer = null;
+  try {
+    writeUserStore();
+    setNotesStatus("Saved in this browser");
+  } catch (error) {
+    console.error("Could not save notes:", error);
+    setNotesStatus("Your browser could not save your notes. Copy them somewhere safe.", true);
+  }
+}
+
+function openReference(key) {
+  goToKey(key);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function attachLinkAndNotesEvents() {
+  $("copyLinkBtn").addEventListener("click", copyReferenceLink);
+  const notes = $("userNotes");
+  adoptLegacyNotes();
+  notes.addEventListener("input", () => {
+    // The note is stored under the verse it was opened for, even if saving happens after navigating.
+    if (notes.value.trim()) userNotesByVerse[notesKey] = notes.value; else delete userNotesByVerse[notesKey];
+    renderNoteLinks();
+    setNotesStatus("Saving…");
+    clearTimeout(notesTimer);
+    notesTimer = setTimeout(saveNotes, 400);
+  });
+  notes.addEventListener("blur", () => { if (notesTimer) saveNotes(); });
+  window.addEventListener("pagehide", () => { if (notesTimer) saveNotes(); });
+  // Ctrl/Cmd+click on a reference link inside the text box opens it.
+  notes.addEventListener("click", event => {
+    if (!(event.ctrlKey || event.metaKey)) return;
+    const position = notes.selectionStart;
+    const hit = findReferenceLinks(notes.value).find(l => position >= l.start && position <= l.end);
+    if (hit && verseMap.has(hit.key)) { event.preventDefault(); openReference(hit.key); }
+  });
+  [$("notesLinks"), $("notesIndex")].forEach(box => box.addEventListener("click", event => {
+    const link = event.target.closest("a[data-key]");
+    if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    openReference(link.dataset.key);
+  }));
+  window.addEventListener("hashchange", () => {
+    const key = keyFromHash(location.hash);
+    if (key && key !== currentKey && verseMap.has(key)) goToKey(key);
+  });
+}
+
 function attachEvents() {
+  attachLinkAndNotesEvents();
   $("bookSelect").addEventListener("change", () => {
     populateChapters();
     populateVerses();
@@ -836,6 +1439,39 @@ function attachEvents() {
   });
 
   $("glossSelect").addEventListener("change", renderWords);
+
+  [$("tableBody"), $("cardView")].forEach(container => {
+    // Commit when focus leaves the box (covers Tab, click-away, and clicking other controls).
+    container.addEventListener("focusout", event => {
+      const input = event.target.closest?.(".user-gloss-input");
+      if (input) commitGlossInput(input);
+    });
+    container.addEventListener("keydown", event => {
+      const input = event.target.closest?.(".user-gloss-input");
+      if (!input) return;
+      if (event.key === "Enter") {
+        event.preventDefault();
+        commitGlossInput(input);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        refreshTokenDisplay(input.dataset.tokenKey);
+      }
+    });
+    container.addEventListener("click", event => {
+      const button = event.target.closest?.(".user-gloss-reset");
+      if (!button) return;
+      const tokenKey = button.dataset.tokenKey;
+      const word = wordForTokenKey(tokenKey);
+      if (word) saveUserGloss(word, "", tokenKey.split(":").slice(0, 3).join(":"));
+    });
+  });
+  $("glossToastUndo").addEventListener("click", undoLastGlossChange);
+  $("exportUserGlosses").addEventListener("click", exportUserGlossBackup);
+  $("importUserGlosses").addEventListener("click", () => $("userGlossFile").click());
+  $("userGlossFile").addEventListener("change", event => {
+    importUserGlossBackup(event.target.files?.[0]);
+    event.target.value = "";
+  });
 
   $("searchInput").addEventListener("input", event => {
     searchCorpus(event.target.value);

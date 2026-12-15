@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 2,
+  "source": "RMAC morphology code reference; concise reader-facing descriptions (marker meanings checked against the codes used in greek_interlinear_personal.json)",
+  "partsOfSpeech": {
+    "N": "Noun",
+    "T": "Definite article",
+    "A": "Adjective",
+    "V": "Verb",
+    "R": "Relative pronoun",
+    "P": "Personal pronoun",
+    "D": "Demonstrative pronoun",
+    "K": "Correlative pronoun",
+    "C": "Reciprocal pronoun",
+    "F": "Reflexive pronoun",
+    "I": "Interrogative pronoun",
+    "X": "Indefinite pronoun",
+    "S": "Possessive pronoun",
+    "Q": "Correlative or interrogative pronoun"
+  },
+  "cases": {
+    "N": "Nominative (typically the subject or predicate)",
+    "G": "Genitive (often possession, description, or relationship)",
+    "D": "Dative (often indirect object, means, or location)",
+    "A": "Accusative (often the direct object or destination)",
+    "V": "Vocative (direct address)"
+  },
+  "numbers": {
+    "S": "Singular",
+    "P": "Plural"
+  },
+  "genders": {
+    "M": "Masculine",
+    "F": "Feminine",
+    "N": "Neuter"
+  },
+  "tenses": {
+    "P": "Present",
+    "I": "Imperfect",
+    "F": "Future",
+    "A": "Aorist",
+    "R": "Perfect",
+    "L": "Pluperfect"
+  },
+  "voices": {
+    "A": "Active",
+    "M": "Middle",
+    "P": "Passive",
+    "E": "Middle or passive",
+    "D": "Deponent",
+    "N": "Middle or passive deponent",
+    "O": "Passive deponent"
+  },
+  "moods": {
+    "I": "Indicative",
+    "S": "Subjunctive",
+    "O": "Optative",
+    "M": "Imperative",
+    "N": "Infinitive",
+    "P": "Participle"
+  },
+  "persons": {
+    "1": "First person",
+    "2": "Second person",
+    "3": "Third person"
+  },
+  "otherPartsOfSpeech": {
+    "CONJ": "Conjunction",
+    "PREP": "Preposition",
+    "ADV": "Adverb",
+    "PRT": "Particle",
+    "INJ": "Interjection",
+    "ARAM": "Aramaic word (transliterated)",
+    "HEB": "Hebrew word (transliterated)",
+    "COND": "Conditional particle or conjunction"
+  },
+  "additionalMarkers": {
+    "P": "Proper name",
+    "T": "Title",
+    "L": "Location (place name)",
+    "PG": "Gentilic proper name (a people or tribe)",
+    "LG": "Gentilic of a place (e.g. Galilean, Samaritan)",
+    "LI": "Location, indeclinable",
+    "NUI": "Numeral, indeclinable",
+    "PRI": "Proper name, indeclinable",
+    "C": "Comparative",
+    "S": "Superlative",
+    "K": "Crasis (two words contracted, e.g. καὶ ἐγώ → κἀγώ)",
+    "N": "Negative",
+    "I": "Interrogative",
+    "ABB": "Abbreviated form",
+    "ATT": "Attic form"
+  },
+  "generalNote": "This is a concise guide to the RMAC parsing code. Grammatical labels describe the form; they do not by themselves determine the word’s meaning in context. Greek tense and aspect do not map mechanically to English tense. In particular, an aorist form should not automatically be read as past time: its force depends on mood and context."
+}
