@@ -45,11 +45,12 @@ OpenGNT source glosses and the contextual gloss layer remain lower display layer
 
 Contextual readings are stored one file per book in `data/readings/` (currently `43_john_contextual_readings_v1.json`, holding **John 1:1–51 and John 2:1–25, 76 verses**), with `data/readings/index.json` listing which books have a file. The reader loads a book's file when that book is selected in the book dropdown and unloads it when you switch to another book; books without a file simply show no contextual reading. To add a book, create `<book number>_<name>_contextual_readings_v1.json` with a `chapters` object (see the John file) and add its number and file name to `index.json`. John 2 is a first editorial draft and requires review against the Greek before publication. John 3–21 remain outstanding: 802 additional readings are required to complete the Gospel of John (878 verses total).
 
-## Verse links and notes
+## Verse links and footnotes
 
 - The link button beside the verse selector copies a link to the current verse, for example `…/interlinear_bible_reader.html#43:1:1` (book, chapter, verse). Opening that link, or pasting it into the address bar, sets the book, chapter and verse dropdowns. The address bar follows the verse you are reading. Clipboard copying needs `http://localhost` or HTTPS; elsewhere the reader shows the link in a prompt to copy by hand.
-- **My notes** (a text area above the credits) holds the note for the verse you are viewing; every note is keyed to a verse (`book:chapter:verse`). It saves automatically, shows again whenever you reopen that verse, and a row of chips lists the other verses that have notes. Verse links pasted into a note show as clickable chips under the box; Ctrl/Cmd+click on a link inside the box works too.
-- Notes are stored with the glosses (`verse_notes` in the same saved object), and **Export my glosses / Import backup** include them. A single note saved by the first version of this feature is moved to the verse in view the first time the page loads.
+- **Footnotes** attach to individual words of the contextual English reading. Choose **Add footnote** above the reading, click a word, write the footnote and save. Words with footnotes show a clickable superscript number; clicking it scrolls to the footnote in the **Footnotes** section at the bottom of the page, and the up-arrow there takes you back to the word. Click **Done** when you have finished adding footnotes.
+- Numbers run from 1 in reading order within each verse. They are worked out each time the page is drawn, never stored, so adding a footnote between two others renumbers the rest with no gaps, and removing one closes the gap.
+- Each footnote is stored with its book, chapter, verse and word (the word's position in the reading, plus the word itself) in `footnotes` in the same saved object as your glosses, and **Export my glosses / Import backup** include them. If you reword a reading, footnotes follow their word to where it now appears; one whose word has gone is listed as detached rather than lost. Footnotes only exist for verses that have a contextual English reading.
 
 ## Credits and licensing
 

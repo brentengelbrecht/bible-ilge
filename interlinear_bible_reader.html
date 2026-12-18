@@ -65,6 +65,14 @@
   /* Equal-width columns across the container; scrolls sideways below the minimum width. */
   #interlinearTable { table-layout: fixed; width: 100%; min-width: 44rem; }
   #interlinearTable th, #interlinearTable td { overflow-wrap: anywhere; }
+  /* Footnotes on words of the contextual English reading */
+  .fn-sup { font-size: 0.7em; line-height: 1; vertical-align: baseline; position: relative; top: -0.55em; margin-left: 1px; }
+  .fn-ref, .fn-back { background: none; border: 0; padding: 0 2px; cursor: pointer; font: inherit; font-weight: 700; line-height: 1.2; color: #0369a1; }
+  .fn-ref:hover, .fn-back:hover { text-decoration: underline; }
+  .footnote-mode .fn-word { cursor: pointer; border-bottom: 1px dotted #38bdf8; }
+  .footnote-mode .fn-word:hover, .fn-word.fn-active { background: #bae6fd; border-radius: 2px; }
+  .fn-flash { animation: fn-flash 1.8s ease-out; }
+  @keyframes fn-flash { 0% { background: #fde68a; } 100% { background: transparent; } }
 </style>
 </head>
 
@@ -125,7 +133,7 @@
       </div>
 
       <div class="flex items-center gap-1">
-        <button id="exportUserGlosses" type="button" title="Saves your glosses and your notes" class="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50">Export my glosses</button>
+        <button id="exportUserGlosses" type="button" title="Saves your glosses and your footnotes" class="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50">Export my glosses</button>
         <button id="importUserGlosses" type="button" class="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50">Import backup</button>
         <input id="userGlossFile" type="file" accept="application/json,.json" class="hidden">
       </div>
@@ -156,8 +164,22 @@
     </div>
 
     <section id="contextualReadingPanel" class="mb-5 rounded-xl border border-sky-100 bg-sky-50/70 p-4 hidden">
-      <div class="mb-2 text-xs font-semibold uppercase tracking-wide text-sky-800">Contextual English reading</div>
+      <div class="mb-2 flex items-center justify-between gap-2">
+        <div class="text-xs font-semibold uppercase tracking-wide text-sky-800">Contextual English reading</div>
+        <button id="footnoteModeBtn" type="button" aria-pressed="false" class="hidden rounded-lg border border-sky-200 bg-white px-3 py-1 text-xs font-medium text-sky-800 hover:bg-sky-100">Add footnote</button>
+      </div>
       <p id="contextualReadingText" class="text-base leading-relaxed text-slate-800"></p>
+      <p id="footnoteHint" class="hidden mt-2 text-xs text-sky-700">Click a word in the reading to attach a footnote to it. Click Done when you have finished.</p>
+      <div id="footnoteEditor" class="hidden mt-3 rounded-lg border border-sky-200 bg-white p-3">
+        <label for="footnoteEditorText" class="mb-1 block text-xs font-semibold text-slate-600">Footnote for “<span id="footnoteEditorWord"></span>”</label>
+        <textarea id="footnoteEditorText" rows="3" class="w-full resize-y rounded-lg border border-slate-300 p-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200" placeholder="Write the footnote…"></textarea>
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+          <button id="footnoteEditorSave" type="button" class="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700">Save footnote</button>
+          <button id="footnoteEditorCancel" type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
+          <button id="footnoteEditorRemove" type="button" class="hidden rounded-lg px-3 py-1.5 text-xs font-medium text-slate-500 hover:text-rose-600">Remove</button>
+          <span class="text-xs text-slate-400">Ctrl/Cmd+Enter saves, Esc cancels</span>
+        </div>
+      </div>
     </section>
 
     <div class="border-t border-slate-100 pt-4">
@@ -197,14 +219,13 @@
   </section>
 </main>
 
-<section id="notesSection" class="bg-white rounded-xl shadow-sm border border-slate-200 mb-6 p-4 sm:p-6">
+<section id="footnotesSection" class="bg-white rounded-xl shadow-sm border border-slate-200 mb-6 p-4 sm:p-6">
   <div class="mb-2 flex items-center justify-between gap-2">
-    <label for="userNotes" class="text-sm font-semibold text-slate-700">My notes <span id="notesVerse" class="font-normal text-sky-700"></span></label>
-    <span id="notesStatus" class="text-xs text-slate-400" role="status" aria-live="polite"></span>
+    <h2 class="text-sm font-semibold text-slate-700">Footnotes <span id="footnotesVerse" class="font-normal text-sky-700"></span></h2>
+    <span id="footnotesStatus" class="text-xs text-slate-400" role="status" aria-live="polite"></span>
   </div>
-  <textarea id="userNotes" rows="6" spellcheck="true" class="w-full resize-y rounded-lg border border-slate-300 bg-white p-3 text-sm leading-relaxed focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-200" placeholder="Write a note for this verse. It is saved with the verse and shows again whenever you open it. Verse links you paste here appear below as clickable references."></textarea>
-  <div id="notesLinks" class="hidden mt-3 flex flex-wrap items-center gap-2"></div>
-  <div id="notesIndex" class="hidden mt-3 flex flex-wrap items-center gap-2"></div>
+  <ol id="footnoteList" class="space-y-2"></ol>
+  <p id="footnotesEmpty" class="text-sm text-slate-400"></p>
 </section>
 
 
@@ -283,12 +304,12 @@ let readingsBook = null;          // book whose readings are loaded (or loading)
 let readingsLoadSeq = 0;
 let readingsError = "";             // message shown in the reading panel when a reading file cannot be loaded
 let readingIndexError = "";
+let readingsLoading = false;
 let alignmentByOpenGntToken = new Map();
 const USER_GLOSS_STORAGE_KEY = "bible-ilge.user-gloss-overrides.v1";
 const USER_GLOSS_SCHEMA = "bible-ilge-user-glosses-v1";
 let userGlossOverrides = {};
-let userNotesByVerse = {};   // "book:chapter:verse" -> note text
-let legacyNotes = "";         // single note text from the earlier version, moved to a verse on first load
+let userFootnotes = [];       // [{book, chapter, verse, word_index, word, text}]
 let pageScrollLock = null;
 
 let dataset = [];
@@ -524,19 +545,17 @@ function userTokenKey(word, verseKey = currentKey) {
 function loadUserGlossOverrides() {
   try {
     const raw = localStorage.getItem(USER_GLOSS_STORAGE_KEY);
-    if (!raw) { userGlossOverrides = {}; userNotesByVerse = {}; legacyNotes = ""; return; }
+    if (!raw) { userGlossOverrides = {}; userFootnotes = []; return; }
     const parsed = JSON.parse(raw);
     if (parsed?.schema !== USER_GLOSS_SCHEMA || !parsed.overrides || typeof parsed.overrides !== "object" || Array.isArray(parsed.overrides)) {
       throw new Error("The saved user gloss data has an unsupported format.");
     }
     userGlossOverrides = parsed.overrides;
-    userNotesByVerse = cleanVerseNotes(parsed.verse_notes);
-    legacyNotes = typeof parsed.notes === "string" ? parsed.notes : "";
+    userFootnotes = cleanFootnotes(parsed.footnotes);
   } catch (error) {
     console.warn("Could not load saved user glosses:", error);
     userGlossOverrides = {};
-    userNotesByVerse = {};
-    legacyNotes = "";
+    userFootnotes = [];
     setUserGlossStatus("Saved glosses could not be read. You can import a valid backup.", true);
   }
 }
@@ -546,7 +565,7 @@ function writeUserStore() {
     schema: USER_GLOSS_SCHEMA,
     updated_at: new Date().toISOString(),
     overrides: userGlossOverrides,
-    verse_notes: userNotesByVerse
+    footnotes: userFootnotes
   }));
 }
 
@@ -652,7 +671,7 @@ function exportUserGlossBackup() {
     schema: USER_GLOSS_SCHEMA,
     exported_at: new Date().toISOString(),
     overrides: userGlossOverrides,
-    verse_notes: userNotesByVerse
+    footnotes: userFootnotes
   };
   const blob = new Blob([JSON.stringify(backup, null, 2)], {type: "application/json"});
   const url = URL.createObjectURL(blob);
@@ -685,19 +704,16 @@ async function importUserGlossBackup(file) {
       };
     }
     userGlossOverrides = clean;
-    let notesMessage = "";
-    if (parsed.verse_notes && typeof parsed.verse_notes === "object" && !Array.isArray(parsed.verse_notes)) {
-      userNotesByVerse = cleanVerseNotes(parsed.verse_notes);
-      renderNotesForCurrentVerse();
-      notesMessage = " Your notes were restored too.";
-    } else if (typeof parsed.notes === "string" && parsed.notes.trim()) {
-      legacyNotes = parsed.notes;
-      adoptLegacyNotes();
-      notesMessage = ` The single note in this older backup was added to ${referenceLabel(currentKey)}.`;
+    let footnoteMessage = "";
+    if (Array.isArray(parsed.footnotes)) {
+      userFootnotes = cleanFootnotes(parsed.footnotes);
+      footnoteMessage = " Your footnotes were restored too.";
     }
+    closeFootnoteEditor();
     if (persistUserGlossOverrides()) {
-      setUserGlossStatus(`Imported ${Object.keys(clean).length} preferred word${Object.keys(clean).length === 1 ? "" : "s"}. Existing user glosses were replaced by this backup.${notesMessage}`);
+      setUserGlossStatus(`Imported ${Object.keys(clean).length} preferred word${Object.keys(clean).length === 1 ? "" : "s"}. Existing user glosses were replaced by this backup.${footnoteMessage}`);
       renderWords();
+      updateReadingPanel();
     }
   } catch (error) {
     console.error("Could not import user gloss backup:", error);
@@ -887,8 +903,8 @@ async function initialise() {
       fetch("./greek_interlinear_personal.json"),
       fetch("./data/metadata/books.json"),
       fetch("./data/reference/morphology.json"),
-      fetch("./data/alignment/nt_alignment_v1.json", { cache: "no-cache" }),
-      fetch("./data/glosses/contextual_glosses_v1.json", { cache: "no-cache" })
+      fetch("./data/alignment/nt_alignment_v1.json"),
+      fetch("./data/glosses/contextual_glosses_v1.json")
     ]);
     if (!datasetResponse.ok) throw new Error(`Dataset HTTP ${datasetResponse.status}`);
     if (!booksResponse.ok) throw new Error(`Books metadata HTTP ${booksResponse.status}`);
@@ -908,7 +924,7 @@ async function initialise() {
     contextualGlosses = contextualGlossData.entries || {};
     // Reading files are per book and loaded on demand; the index only says which books have one.
     try {
-      const indexResponse = await fetch("./data/readings/index.json", { cache: "no-cache" });
+      const indexResponse = await fetch("./data/readings/index.json");
       if (!indexResponse.ok) throw new Error(`HTTP ${indexResponse.status}`);
       readingFileIndex = (await indexResponse.json()).books || {};
     } catch (error) {
@@ -996,8 +1012,19 @@ function updateReadingPanel() {
   const panel = $("contextualReadingPanel");
   const node = $("contextualReadingText");
   panel.classList.toggle("hidden", !text && !readingsError);
-  node.textContent = text || readingsError;
-  node.classList.toggle("text-slate-500", !text && readingsError);
+  $("footnoteModeBtn").classList.toggle("hidden", !text);
+  $("footnoteHint").classList.toggle("hidden", !(footnoteMode && text));
+  node.classList.toggle("text-slate-500", !text && !!readingsError);
+  node.classList.toggle("footnote-mode", footnoteMode && !!text);
+  if (!text) {
+    node.textContent = readingsError;
+    if (footnoteEditor) closeFootnoteEditor();
+    renderFootnoteList(null);
+    return;
+  }
+  const resolved = resolveFootnotes(currentKey, text);
+  node.innerHTML = readingHtml(text, resolved);
+  renderFootnoteList(resolved);
 }
 
 // Unloads the previous book's readings, then loads the selected book's file (if it has one).
@@ -1007,9 +1034,10 @@ async function switchReadingsBook(book) {
   contextualReadings = {};
   readingsError = readingIndexError;
   const file = readingFileIndex[book];
+  readingsLoading = !!file;
   if (!file) { updateReadingPanel(); return; }
   try {
-    const response = await fetch(`./data/readings/${file}`, { cache: "no-cache" });
+    const response = await fetch(`./data/readings/${file}`);
     if (!response.ok) throw new Error(`Contextual readings HTTP ${response.status}`);
     const data = await response.json();
     if (seq !== readingsLoadSeq) return;           // the person already moved to another book
@@ -1023,6 +1051,7 @@ async function switchReadingsBook(book) {
     console.warn("Could not load contextual readings:", error);
     readingsError = `Contextual readings for this book could not be loaded (data/readings/${file}: ${error.message}).`;
   }
+  readingsLoading = false;
   updateReadingPanel();
 }
 
@@ -1031,6 +1060,8 @@ function goToKey(key) {
   if (!verse) return;
 
   currentKey = key;
+  closeFootnoteEditor();
+  setFootnotesStatus("");
   if (readingsBook !== Number(verse.book)) switchReadingsBook(Number(verse.book));
   $("bookSelect").value = verse.book;
   populateChapters();
@@ -1044,7 +1075,6 @@ function goToKey(key) {
   $("searchPanel").classList.add("hidden");
   $("searchInput").value = "";
   syncHash(key);
-  renderNotesForCurrentVerse();
 }
 
 function renderVerse(verse) {
@@ -1232,10 +1262,8 @@ function searchCorpus(query) {
   $("searchPanel").classList.remove("hidden");
 }
 
-// ---- Reference links and notes ----
+// ---- Reference links ----
 const REF_HASH = /^#?(\d{1,2}):(\d{1,3}):(\d{1,3})$/;
-let notesTimer = null;
-let notesKey = null;   // verse whose note is currently in the text box
 
 function keyFromHash(hash) {
   const m = REF_HASH.exec(hash || "");
@@ -1258,11 +1286,6 @@ function referenceLabel(key) {
   return verse ? `${bookName(Number(verse.book))} ${verse.chapter}:${verse.verse}` : key;
 }
 
-function compareVerseKeys(a, b) {
-  const x = a.split(":").map(Number), y = b.split(":").map(Number);
-  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
-}
-
 async function copyReferenceLink() {
   const link = referenceLink(currentKey);
   try {
@@ -1283,133 +1306,318 @@ async function copyReferenceLink() {
   window.prompt("Copy this link:", link);
 }
 
-function cleanVerseNotes(value) {
-  const clean = {};
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    for (const [key, text] of Object.entries(value)) {
-      if (/^\d+:\d+:\d+$/.test(key) && typeof text === "string" && text.trim()) clean[key] = text;
-    }
+// ---- Footnotes on words of the contextual English reading ----
+// A footnote is stored with its book, chapter, verse and word: word_index is the word's position
+// (1 = first word) in the verse's reading, and word is the word itself. The number shown beside a
+// footnote is never stored: it is worked out from word order each time the page draws, so adding or
+// removing a footnote renumbers the others (1, 2, 3, ... with no gaps).
+const READING_WORD = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu;
+let footnoteMode = false;       // true while the person is choosing a word to footnote
+let footnoteEditor = null;      // { key, wordIndex, word, record } while the editor is open
+let footnoteConfirmTimer = null;
+
+function readingWords(text) {
+  return [...text.matchAll(READING_WORD)].map(m => ({ word: m[0], start: m.index, end: m.index + m[0].length }));
+}
+
+function footnoteVerseKey(note) {
+  return `${note.book}:${note.chapter}:${note.verse}`;
+}
+
+function cleanFootnotes(value) {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set();
+  const clean = [];
+  for (const item of value) {
+    if (!item || typeof item.word !== "string" || typeof item.text !== "string" || !item.text.trim()) continue;
+    const note = {
+      book: Number(item.book), chapter: Number(item.chapter), verse: Number(item.verse),
+      word_index: Number(item.word_index), word: item.word, text: item.text.trim()
+    };
+    if (![note.book, note.chapter, note.verse, note.word_index].every(Number.isInteger) || note.word_index < 1) continue;
+    const id = `${footnoteVerseKey(note)}:${note.word_index}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    clean.push(note);
   }
   return clean;
 }
 
-function findReferenceLinks(text) {
-  const found = [];
-  const pattern = /#(\d{1,2}):(\d{1,3}):(\d{1,3})(?!\d)/g;
-  let match;
-  while ((match = pattern.exec(text))) {
-    let start = match.index;
-    while (start > 0 && !/[\s<>"'()]/.test(text[start - 1])) start--;
-    const end = match.index + match[0].length;
-    found.push({ url: text.slice(start, end), key: `${Number(match[1])}:${Number(match[2])}:${Number(match[3])}`, start, end });
+// Matches each saved footnote of a verse to a word of the current reading text and numbers them in
+// reading order. A footnote normally stays on the word position it was saved on. If the reading was
+// edited, the footnotes for each word are placed, in their original order, on the places where that
+// word now appears (closest places first); if the word is gone, the footnote is "detached" and is
+// listed without a number.
+function resolveFootnotes(key, text) {
+  const words = readingWords(text);
+  const records = userFootnotes.filter(n => footnoteVerseKey(n) === key).sort((a, b) => a.word_index - b.word_index);
+  const placement = new Map();
+  const claimed = new Set();
+  const moved = [];
+  for (const record of records) {
+    const index = record.word_index - 1;
+    if (words[index]?.word === record.word && !claimed.has(index)) { claimed.add(index); placement.set(record, index); }
+    else moved.push(record);
   }
-  return found;
+  const byWord = new Map();
+  for (const record of moved) byWord.set(record.word, [...(byWord.get(record.word) || []), record]);
+  for (const [word, group] of byWord) {
+    const slots = [];
+    words.forEach((w, i) => { if (w.word === word && !claimed.has(i)) slots.push(i); });
+    matchInOrder(group.map(r => r.word_index - 1), slots).forEach((slot, n) => {
+      if (slot !== -1) { claimed.add(slot); placement.set(group[n], slot); }
+    });
+  }
+  const anchored = [];
+  const detached = [];
+  for (const record of records) {
+    if (placement.has(record)) anchored.push({ record, index: placement.get(record) });
+    else detached.push({ record });
+  }
+  anchored.sort((a, b) => a.index - b.index).forEach((item, i) => { item.number = i + 1; });
+  return { words, anchored, detached };
 }
 
-const NOTE_CHIP = "rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-medium text-sky-800 hover:bg-sky-100";
-
-function renderNoteLinks() {
-  const seen = new Set();
-  const links = findReferenceLinks(userNotesByVerse[notesKey] || "").filter(l => !seen.has(l.key) && seen.add(l.key));
-  const box = $("notesLinks");
-  box.classList.toggle("hidden", !links.length);
-  box.innerHTML = links.length
-    ? `<span class="text-xs font-semibold text-slate-500">Links in this note:</span>` + links.map(l => verseMap.has(l.key)
-        ? `<a href="${escapeHtml(l.url)}" data-key="${l.key}" class="${NOTE_CHIP}">${escapeHtml(referenceLabel(l.key))}</a>`
-        : `<span class="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-400" title="This reference is not in the dataset">${escapeHtml(l.key)} (not found)</span>`
-      ).join("")
-    : "";
+// Pairs each wanted position with one of the slots so that the order is kept (earlier footnote, earlier
+// slot) and the total distance is smallest. A footnote that cannot be placed gets -1.
+function matchInOrder(wanted, slots) {
+  const k = wanted.length, m = slots.length, UNPLACED = 1e6;
+  const cost = Array.from({ length: k + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = 1; i <= k; i++) cost[i][0] = i * UNPLACED;
+  for (let i = 1; i <= k; i++) {
+    for (let j = 1; j <= m; j++) {
+      cost[i][j] = Math.min(cost[i][j - 1], cost[i - 1][j] + UNPLACED, cost[i - 1][j - 1] + Math.abs(slots[j - 1] - wanted[i - 1]));
+    }
+  }
+  const result = new Array(k).fill(-1);
+  let i = k, j = m;
+  while (i > 0 && j > 0) {
+    if (cost[i][j] === cost[i - 1][j - 1] + Math.abs(slots[j - 1] - wanted[i - 1])) { result[i - 1] = slots[j - 1]; i--; j--; }
+    else if (cost[i][j] === cost[i][j - 1]) j--;
+    else i--;
+  }
+  return result;
 }
 
-function renderNotesIndex() {
-  const keys = Object.keys(userNotesByVerse).filter(k => k !== notesKey && verseMap.has(k)).sort(compareVerseKeys);
-  const box = $("notesIndex");
-  box.classList.toggle("hidden", !keys.length);
-  box.innerHTML = keys.length
-    ? `<span class="text-xs font-semibold text-slate-500">Other verses with notes:</span>` +
-      keys.map(k => `<a href="${escapeHtml(referenceLink(k))}" data-key="${k}" class="${NOTE_CHIP}">${escapeHtml(referenceLabel(k))}</a>`).join("")
-    : "";
+function readingHtml(text, { words, anchored }) {
+  const byIndex = new Map(anchored.map(a => [a.index, a]));
+  const editingIndex = footnoteEditor && footnoteEditor.key === currentKey ? footnoteEditor.wordIndex : null;
+  const wordAttributes = footnoteMode ? ' tabindex="0" role="button"' : "";
+  let html = "";
+  let position = 0;
+  words.forEach((w, i) => {
+    html += escapeHtml(text.slice(position, w.start));
+    html += `<span class="fn-word${editingIndex === i + 1 ? " fn-active" : ""}" data-word-index="${i + 1}"${wordAttributes}>${escapeHtml(w.word)}</span>`;
+    const item = byIndex.get(i);
+    if (item) html += `<sup class="fn-sup"><button type="button" class="fn-ref" data-fn-number="${item.number}" aria-label="Go to footnote ${item.number}">${item.number}</button></sup>`;
+    position = w.end;
+  });
+  return html + escapeHtml(text.slice(position));
 }
 
-function renderNotesForCurrentVerse() {
-  notesKey = currentKey;
-  $("userNotes").value = userNotesByVerse[notesKey] || "";
-  $("notesVerse").textContent = `· ${referenceLabel(notesKey)}`;
-  setNotesStatus("");
-  renderNoteLinks();
-  renderNotesIndex();
+function footnoteItemHtml(item) {
+  const index = userFootnotes.indexOf(item.record);
+  const number = item.number;
+  const where = number
+    ? `“${escapeHtml(item.record.word)}” <button type="button" class="fn-back" data-fn-back="${number}" title="Show the word in the reading" aria-label="Show the word in the reading">↑</button>`
+    : `“${escapeHtml(item.record.word)}” is no longer in this reading`;
+  return `<li${number ? ` id="footnote-${number}"` : ""} class="flex gap-3 rounded-lg border border-slate-100 p-3">
+    <span class="w-5 shrink-0 text-right font-semibold text-sky-700">${number || "–"}</span>
+    <div class="min-w-0 flex-1">
+      <div class="text-xs text-slate-500">${where}</div>
+      <div class="mt-0.5 whitespace-pre-wrap text-sm text-slate-800">${escapeHtml(item.record.text)}</div>
+    </div>
+    <div class="flex shrink-0 gap-3 text-xs">
+      <button type="button" class="text-sky-700 hover:underline" data-fn-edit="${index}">Edit</button>
+      <button type="button" class="text-slate-500 hover:text-rose-600" data-fn-remove="${index}">Remove</button>
+    </div>
+  </li>`;
 }
 
-// Moves a single note from the earlier (not verse-keyed) version onto the verse in view.
-function adoptLegacyNotes() {
-  const text = legacyNotes.trim();
-  legacyNotes = "";
-  if (!text) return;
-  const existing = userNotesByVerse[currentKey];
-  userNotesByVerse[currentKey] = existing ? `${existing}\n\n${text}` : text;
-  try { writeUserStore(); } catch (error) { console.error("Could not save migrated notes:", error); }
-  renderNotesForCurrentVerse();
-  setNotesStatus(`Your earlier note was moved to ${referenceLabel(currentKey)}.`);
+function renderFootnoteList(resolved) {
+  const items = resolved ? [...resolved.anchored, ...resolved.detached] : [];
+  $("footnotesVerse").textContent = `· ${referenceLabel(currentKey)}`;
+  $("footnoteList").innerHTML = items.map(footnoteItemHtml).join("");
+  const empty = $("footnotesEmpty");
+  empty.classList.toggle("hidden", items.length > 0);
+  empty.textContent = readingsLoading ? ""
+    : !resolved ? "This verse has no contextual English reading, so footnotes cannot be added to it."
+    : "No footnotes on this verse yet. Choose “Add footnote” above the reading, then click a word.";
 }
 
-function setNotesStatus(message, isError = false) {
-  const node = $("notesStatus");
+function setFootnotesStatus(message, isError = false) {
+  const node = $("footnotesStatus");
   node.textContent = message;
   node.className = `text-xs ${isError ? "text-rose-600" : "text-slate-400"}`;
 }
 
-function saveNotes() {
-  clearTimeout(notesTimer);
-  notesTimer = null;
+function flashElement(element) {
+  element.classList.remove("fn-flash");
+  void element.offsetWidth;
+  element.classList.add("fn-flash");
+}
+
+function scrollToFootnote(number) {
+  const item = document.getElementById(`footnote-${number}`);
+  if (!item) return;
+  item.scrollIntoView({ behavior: "smooth", block: "center" });
+  flashElement(item);
+}
+
+function scrollToFootnoteWord(number) {
+  const marker = document.querySelector(`#contextualReadingText .fn-ref[data-fn-number="${number}"]`);
+  const word = marker?.parentElement?.previousElementSibling;
+  if (!word) return;
+  word.scrollIntoView({ behavior: "smooth", block: "center" });
+  flashElement(word);
+}
+
+function showFootnoteEditor() {
+  const editor = footnoteEditor;
+  $("footnoteEditor").classList.remove("hidden");
+  $("footnoteEditorWord").textContent = editor.word;
+  $("footnoteEditorText").value = editor.record ? editor.record.text : "";
+  const remove = $("footnoteEditorRemove");
+  remove.classList.toggle("hidden", !editor.record);
+  remove.dataset.fnRemove = editor.record ? userFootnotes.indexOf(editor.record) : "";
+  resetRemoveButton(remove);
+  updateReadingPanel();
+  $("footnoteEditor").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  $("footnoteEditorText").focus();
+}
+
+function closeFootnoteEditor() {
+  footnoteEditor = null;
+  $("footnoteEditor").classList.add("hidden");
+}
+
+function openFootnoteEditor(wordIndex) {
+  const text = contextualReadings[currentKey];
+  if (!text) return;
+  const resolved = resolveFootnotes(currentKey, text);
+  const word = resolved.words[wordIndex - 1];
+  if (!word) return;
+  const existing = resolved.anchored.find(a => a.index === wordIndex - 1);
+  footnoteEditor = { key: currentKey, wordIndex, word: word.word, record: existing ? existing.record : null };
+  showFootnoteEditor();
+}
+
+function editFootnoteAt(index) {
+  const record = userFootnotes[index];
+  const text = contextualReadings[currentKey];
+  if (!record) return;
+  const hit = text ? resolveFootnotes(currentKey, text).anchored.find(a => a.record === record) : null;
+  if (hit) openFootnoteEditor(hit.index + 1);
+  else { footnoteEditor = { key: currentKey, wordIndex: null, word: record.word, record }; showFootnoteEditor(); }
+}
+
+function commitFootnotes(message) {
   try {
     writeUserStore();
-    setNotesStatus("Saved in this browser");
+    setFootnotesStatus(message);
   } catch (error) {
-    console.error("Could not save notes:", error);
-    setNotesStatus("Your browser could not save your notes. Copy them somewhere safe.", true);
+    console.error("Could not save footnotes:", error);
+    setFootnotesStatus("Your browser could not save the footnotes. Export a backup if possible.", true);
   }
+  updateReadingPanel();
 }
 
-function openReference(key) {
-  goToKey(key);
-  window.scrollTo({ top: 0, behavior: "smooth" });
+function removeFootnote(record) {
+  userFootnotes = userFootnotes.filter(n => n !== record);
+  closeFootnoteEditor();
+  commitFootnotes("Footnote removed.");
 }
 
-function attachLinkAndNotesEvents() {
+function saveFootnoteFromEditor() {
+  const editor = footnoteEditor;
+  if (!editor) return;
+  const text = $("footnoteEditorText").value.trim();
+  if (!text) {                       // an empty footnote means "no footnote"
+    if (editor.record) removeFootnote(editor.record);
+    else { closeFootnoteEditor(); updateReadingPanel(); }
+    return;
+  }
+  if (editor.record) {
+    editor.record.text = text;
+    if (editor.wordIndex) { editor.record.word_index = editor.wordIndex; editor.record.word = editor.word; }
+  } else {
+    const [book, chapter, verse] = editor.key.split(":").map(Number);
+    userFootnotes.push({ book, chapter, verse, word_index: editor.wordIndex, word: editor.word, text });
+  }
+  closeFootnoteEditor();
+  commitFootnotes("Footnote saved in this browser.");
+}
+
+function resetRemoveButton(button) {
+  delete button.dataset.confirming;
+  button.textContent = "Remove";
+  button.classList.remove("text-rose-600");
+}
+
+// Removing asks for a second click so a footnote is not lost by accident.
+function confirmRemoveFootnote(button) {
+  if (button.dataset.confirming) {
+    const record = userFootnotes[Number(button.dataset.fnRemove)];
+    if (record) removeFootnote(record);
+    return;
+  }
+  button.dataset.confirming = "1";
+  button.textContent = "Click again to remove";
+  button.classList.add("text-rose-600");
+  clearTimeout(footnoteConfirmTimer);
+  footnoteConfirmTimer = setTimeout(() => { if (button.isConnected) resetRemoveButton(button); }, 4000);
+}
+
+function attachFootnoteEvents() {
+  const modeButton = $("footnoteModeBtn");
+  modeButton.addEventListener("click", () => {
+    footnoteMode = !footnoteMode;
+    modeButton.textContent = footnoteMode ? "Done" : "Add footnote";
+    modeButton.setAttribute("aria-pressed", String(footnoteMode));
+    if (!footnoteMode) closeFootnoteEditor();
+    updateReadingPanel();
+  });
+  const reading = $("contextualReadingText");
+  reading.addEventListener("click", event => {
+    const marker = event.target.closest(".fn-ref");
+    if (marker) { scrollToFootnote(Number(marker.dataset.fnNumber)); return; }
+    const word = event.target.closest(".fn-word");
+    if (word && footnoteMode) openFootnoteEditor(Number(word.dataset.wordIndex));
+  });
+  reading.addEventListener("keydown", event => {
+    if (!footnoteMode || (event.key !== "Enter" && event.key !== " ")) return;
+    const word = event.target.closest?.(".fn-word");
+    if (word) { event.preventDefault(); openFootnoteEditor(Number(word.dataset.wordIndex)); }
+  });
+  const cancel = () => { closeFootnoteEditor(); updateReadingPanel(); };
+  $("footnoteEditorSave").addEventListener("click", saveFootnoteFromEditor);
+  $("footnoteEditorCancel").addEventListener("click", cancel);
+  $("footnoteEditorRemove").addEventListener("click", event => confirmRemoveFootnote(event.currentTarget));
+  $("footnoteEditorText").addEventListener("keydown", event => {
+    if (event.key === "Escape") { event.preventDefault(); cancel(); }
+    else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); saveFootnoteFromEditor(); }
+  });
+  $("footnoteList").addEventListener("click", event => {
+    const back = event.target.closest("[data-fn-back]");
+    if (back) { scrollToFootnoteWord(Number(back.dataset.fnBack)); return; }
+    const edit = event.target.closest("[data-fn-edit]");
+    if (edit) { editFootnoteAt(Number(edit.dataset.fnEdit)); return; }
+    const remove = event.target.closest("[data-fn-remove]");
+    if (remove) confirmRemoveFootnote(remove);
+  });
+}
+
+function attachLinkAndFootnoteEvents() {
   $("copyLinkBtn").addEventListener("click", copyReferenceLink);
-  const notes = $("userNotes");
-  adoptLegacyNotes();
-  notes.addEventListener("input", () => {
-    // The note is stored under the verse it was opened for, even if saving happens after navigating.
-    if (notes.value.trim()) userNotesByVerse[notesKey] = notes.value; else delete userNotesByVerse[notesKey];
-    renderNoteLinks();
-    setNotesStatus("Saving…");
-    clearTimeout(notesTimer);
-    notesTimer = setTimeout(saveNotes, 400);
-  });
-  notes.addEventListener("blur", () => { if (notesTimer) saveNotes(); });
-  window.addEventListener("pagehide", () => { if (notesTimer) saveNotes(); });
-  // Ctrl/Cmd+click on a reference link inside the text box opens it.
-  notes.addEventListener("click", event => {
-    if (!(event.ctrlKey || event.metaKey)) return;
-    const position = notes.selectionStart;
-    const hit = findReferenceLinks(notes.value).find(l => position >= l.start && position <= l.end);
-    if (hit && verseMap.has(hit.key)) { event.preventDefault(); openReference(hit.key); }
-  });
-  [$("notesLinks"), $("notesIndex")].forEach(box => box.addEventListener("click", event => {
-    const link = event.target.closest("a[data-key]");
-    if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    event.preventDefault();
-    openReference(link.dataset.key);
-  }));
   window.addEventListener("hashchange", () => {
     const key = keyFromHash(location.hash);
     if (key && key !== currentKey && verseMap.has(key)) goToKey(key);
   });
+  attachFootnoteEvents();
 }
 
 function attachEvents() {
-  attachLinkAndNotesEvents();
+  attachLinkAndFootnoteEvents();
   $("bookSelect").addEventListener("change", () => {
     populateChapters();
     populateVerses();
