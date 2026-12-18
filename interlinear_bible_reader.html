@@ -887,8 +887,8 @@ async function initialise() {
       fetch("./greek_interlinear_personal.json"),
       fetch("./data/metadata/books.json"),
       fetch("./data/reference/morphology.json"),
-      fetch("./data/alignment/nt_alignment_v1.json"),
-      fetch("./data/glosses/contextual_glosses_v1.json")
+      fetch("./data/alignment/nt_alignment_v1.json", { cache: "no-cache" }),
+      fetch("./data/glosses/contextual_glosses_v1.json", { cache: "no-cache" })
     ]);
     if (!datasetResponse.ok) throw new Error(`Dataset HTTP ${datasetResponse.status}`);
     if (!booksResponse.ok) throw new Error(`Books metadata HTTP ${booksResponse.status}`);
@@ -908,7 +908,7 @@ async function initialise() {
     contextualGlosses = contextualGlossData.entries || {};
     // Reading files are per book and loaded on demand; the index only says which books have one.
     try {
-      const indexResponse = await fetch("./data/readings/index.json");
+      const indexResponse = await fetch("./data/readings/index.json", { cache: "no-cache" });
       if (!indexResponse.ok) throw new Error(`HTTP ${indexResponse.status}`);
       readingFileIndex = (await indexResponse.json()).books || {};
     } catch (error) {
@@ -1009,7 +1009,7 @@ async function switchReadingsBook(book) {
   const file = readingFileIndex[book];
   if (!file) { updateReadingPanel(); return; }
   try {
-    const response = await fetch(`./data/readings/${file}`);
+    const response = await fetch(`./data/readings/${file}`, { cache: "no-cache" });
     if (!response.ok) throw new Error(`Contextual readings HTTP ${response.status}`);
     const data = await response.json();
     if (seq !== readingsLoadSeq) return;           // the person already moved to another book
